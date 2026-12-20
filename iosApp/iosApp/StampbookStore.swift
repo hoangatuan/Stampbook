@@ -155,7 +155,7 @@ final class StampbookStore: ObservableObject {
         do {
             try await sdk.placeStampOnPage(
                 stampId: stampId,
-                pageNumber: KotlinInt(int: Int32(pageNumber)),
+                pageNumber: Int32(pageNumber),
                 posX: posX,
                 posY: posY
             )
