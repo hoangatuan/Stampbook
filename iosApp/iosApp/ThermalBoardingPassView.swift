@@ -7,6 +7,8 @@ struct ThermalBoardingPassView: View {
     let ticket: FlightTicket
     let stamp: PassportStamp?
     let livery: AirlineLiveryPalette
+    let originCity: String
+    let destinationCity: String
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var stubDetached = false
@@ -399,12 +401,11 @@ struct ThermalBoardingPassView: View {
     }
 
     private var originCityName: String {
-        // Simplified - could use AirportDirectory
-        ticket.originIata
+        originCity.isEmpty ? ticket.originIata : originCity
     }
 
     private var destinationCityName: String {
-        ticket.destinationIata
+        destinationCity.isEmpty ? ticket.destinationIata : destinationCity
     }
 
     private func cabinClassName(_ code: String) -> String {
@@ -423,20 +424,33 @@ struct ThermalBoardingPassView: View {
 private struct BarcodeView: View {
     var body: some View {
         GeometryReader { geo in
-            HStack(spacing: 1) {
-                ForEach(0..<50, id: \.self) { i in
+            let bars = generateBars(totalWidth: geo.size.width)
+            HStack(spacing: 0) {
+                ForEach(bars.indices, id: \.self) { i in
                     Rectangle()
-                        .fill(Color.black)
-                        .frame(width: barcodeBarWidth(index: i, totalWidth: geo.size.width))
+                        .fill(bars[i].isBar ? Color.black : Color.white)
+                        .frame(width: bars[i].width)
                 }
             }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private func barcodeBarWidth(index: Int, totalWidth: CGFloat) -> CGFloat {
-        // Pseudo-random bar widths for visual effect
-        let widths: [CGFloat] = [1, 2, 1, 3, 2, 1, 2, 1, 3, 1]
-        return widths[index % widths.count]
+    private struct Bar {
+        let isBar: Bool
+        let width: CGFloat
+    }
+
+    private func generateBars(totalWidth: CGFloat) -> [Bar] {
+        let pattern: [Int] = [2, 1, 1, 3, 2, 1, 2, 1, 3, 1, 2, 1, 1, 2, 3, 1, 2, 1, 2, 1]
+        let totalUnits = pattern.reduce(0, +)
+        let unitWidth = totalWidth / CGFloat(totalUnits)
+
+        var bars: [Bar] = []
+        for (index, units) in pattern.enumerated() {
+            bars.append(Bar(isBar: index % 2 == 0, width: CGFloat(units) * unitWidth))
+        }
+        return bars
     }
 }
 

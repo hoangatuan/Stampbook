@@ -22,12 +22,15 @@ data class PassportCoverPalette(
 
 /**
  * Cover variants for countries with multiple passport styles.
- * Most countries have only STANDARD, but Vietnam offers Navy and Classic Green.
+ * Most countries have only STANDARD.
+ * Vietnam offers Navy and Classic Green; Japan offers 10-Year Crimson and 5-Year Navy.
  */
 enum class PassportCoverVariant {
     STANDARD,
     VIETNAM_NAVY,
     VIETNAM_GREEN,
+    JAPAN_CRIMSON,
+    JAPAN_NAVY,
 }
 
 /**

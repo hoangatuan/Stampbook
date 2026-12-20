@@ -44,6 +44,8 @@ fun TicketBoxScreen(
                 ticket = ticket,
                 stamp = stamp,
                 livery = livery,
+                originCity = sdk.cityForAirport(ticket.originIata),
+                destinationCity = sdk.cityForAirport(ticket.destinationIata),
             )
         }
     }

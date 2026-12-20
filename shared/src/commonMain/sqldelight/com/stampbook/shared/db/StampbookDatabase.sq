@@ -57,7 +57,10 @@ CREATE TABLE passport_stamp (
     rotation_deg REAL NOT NULL,
     ticket_id TEXT REFERENCES flight_ticket(id),
     trip_id TEXT REFERENCES trip(id),
-    created_at_epoch_ms INTEGER NOT NULL
+    created_at_epoch_ms INTEGER NOT NULL,
+    -- V3: Free-place stamp position (normalized 0.0-1.0).
+    pos_x REAL NOT NULL DEFAULT 0.5,
+    pos_y REAL NOT NULL DEFAULT 0.5
 );
 
 -- One stamp per page slot, so the passport grid never overlaps.
@@ -140,8 +143,8 @@ insertStamp:
 INSERT INTO passport_stamp(
     id, country_code, country_name, airport_iata, city_name, stamp_type,
     stamp_date_iso, art_variant, page_number, slot_index, rotation_deg,
-    ticket_id, trip_id, created_at_epoch_ms
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    ticket_id, trip_id, created_at_epoch_ms, pos_x, pos_y
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deleteStamp:
 DELETE FROM passport_stamp WHERE id = ?;

@@ -163,6 +163,8 @@ class SqlDelightStampbookRepository(
                 ticket_id = stamp.ticketId,
                 trip_id = stamp.tripId,
                 created_at_epoch_ms = stamp.createdAtEpochMs,
+                pos_x = stamp.posX,
+                pos_y = stamp.posY,
             )
         }
     }
@@ -278,6 +280,8 @@ private fun Passport_stamp.toDomain() = PassportStamp(
     ticketId = ticket_id,
     tripId = trip_id,
     createdAtEpochMs = created_at_epoch_ms,
+    posX = pos_x,
+    posY = pos_y,
 )
 
 private fun TripRow.toDomain() = Trip(

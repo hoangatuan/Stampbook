@@ -54,6 +54,8 @@ fun ThermalBoardingPass(
     ticket: FlightTicket,
     stamp: PassportStamp?,
     livery: AirlineLiveryPalette,
+    originCity: String = "",
+    destinationCity: String = "",
     modifier: Modifier = Modifier,
 ) {
     var stubDetached by remember { mutableStateOf(false) }
@@ -68,6 +70,8 @@ fun ThermalBoardingPass(
 
     val primaryColor = parseHex(livery.primaryHex)
     val textColor = parseHex(livery.textHex)
+    val displayOriginCity = originCity.ifEmpty { ticket.originIata }
+    val displayDestCity = destinationCity.ifEmpty { ticket.destinationIata }
 
     BoxWithConstraints(modifier = modifier) {
         val isWide = maxWidth >= 600.dp
@@ -78,6 +82,8 @@ fun ThermalBoardingPass(
                 livery = livery,
                 primaryColor = primaryColor,
                 textColor = textColor,
+                originCity = displayOriginCity,
+                destinationCity = displayDestCity,
                 stubDetached = stubDetached,
                 stubOffset = stubOffset,
                 stubAlpha = stubAlpha,
@@ -89,6 +95,8 @@ fun ThermalBoardingPass(
                 livery = livery,
                 primaryColor = primaryColor,
                 textColor = textColor,
+                originCity = displayOriginCity,
+                destinationCity = displayDestCity,
                 stubDetached = stubDetached,
                 stubOffset = stubOffset,
                 stubAlpha = stubAlpha,
@@ -104,6 +112,8 @@ private fun VerticalBoardingPass(
     livery: AirlineLiveryPalette,
     primaryColor: Color,
     textColor: Color,
+    originCity: String,
+    destinationCity: String,
     stubDetached: Boolean,
     stubOffset: Float,
     stubAlpha: Float,
@@ -121,7 +131,7 @@ private fun VerticalBoardingPass(
         AirlineHeader(ticket, livery, primaryColor, textColor)
 
         // Route section
-        RouteSection(ticket, primaryColor)
+        RouteSection(ticket, primaryColor, originCity, destinationCity)
 
         // Metadata section
         MetadataSection(ticket)
@@ -149,6 +159,8 @@ private fun HorizontalBoardingPass(
     livery: AirlineLiveryPalette,
     primaryColor: Color,
     textColor: Color,
+    originCity: String,
+    destinationCity: String,
     stubDetached: Boolean,
     stubOffset: Float,
     stubAlpha: Float,
@@ -305,7 +317,12 @@ private fun AirlineHeader(
 }
 
 @Composable
-private fun RouteSection(ticket: FlightTicket, primaryColor: Color) {
+private fun RouteSection(
+    ticket: FlightTicket,
+    primaryColor: Color,
+    originCity: String = "",
+    destinationCity: String = "",
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -321,6 +338,13 @@ private fun RouteSection(ticket: FlightTicket, primaryColor: Color) {
                 fontFamily = FontFamily.Monospace,
                 color = Navy,
             )
+            if (originCity.isNotEmpty() && originCity != ticket.originIata) {
+                Text(
+                    text = originCity,
+                    fontSize = 12.sp,
+                    color = Navy.copy(alpha = 0.6f),
+                )
+            }
         }
 
         Spacer(Modifier.width(12.dp))
@@ -354,6 +378,13 @@ private fun RouteSection(ticket: FlightTicket, primaryColor: Color) {
                 fontFamily = FontFamily.Monospace,
                 color = Navy,
             )
+            if (destinationCity.isNotEmpty() && destinationCity != ticket.destinationIata) {
+                Text(
+                    text = destinationCity,
+                    fontSize = 12.sp,
+                    color = Navy.copy(alpha = 0.6f),
+                )
+            }
         }
 
         Spacer(Modifier.weight(1f))

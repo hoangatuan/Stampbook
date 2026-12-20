@@ -58,6 +58,10 @@ final class StampbookStore: ObservableObject {
         sdk.resolveStampStyle(stamp: stamp)
     }
 
+    func cityForAirport(_ iata: String) -> String {
+        sdk.cityForAirport(iata: iata)
+    }
+
     func importSample(_ id: String) async {
         do {
             let outcome = try await sdk.importSample(sampleId: id)

@@ -96,6 +96,32 @@ class StampbookSdk(
             rotationDeg = stamp.rotationDeg,
         )
 
+    /** Get city name for an airport IATA code. */
+    fun cityForAirport(iata: String): String = AirportDirectory.airport(iata)?.city ?: iata
+
+    /**
+     * Generate a simplified MRZ-style preview for the passport bio-data page.
+     * Format: P<COUNTRY_CODE<<SURNAME<<GIVEN<NAMES<
+     */
+    fun generateMrzPreview(nationalityCode: String, holderName: String): String {
+        val cleanedName = holderName.uppercase()
+            .replace(Regex("[^A-Z\\s]"), "")
+            .trim()
+        if (cleanedName.isBlank()) return "P<${nationalityCode}<<"
+
+        val parts = cleanedName.split(Regex("\\s+"))
+        val surname = parts.firstOrNull() ?: ""
+        val givenNames = parts.drop(1).joinToString("<")
+
+        val mrzName = if (givenNames.isNotEmpty()) {
+            "$surname<<$givenNames"
+        } else {
+            "$surname<<"
+        }
+
+        return "P<$nationalityCode$mrzName".take(44).padEnd(44, '<')
+    }
+
     suspend fun bootstrap(displayName: String = "Traveler", homeAirportIata: String = "SIN") {
         if (repository.getPassport() != null) return
         repository.upsertPassport(

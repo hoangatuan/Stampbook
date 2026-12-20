@@ -66,23 +66,23 @@ private val BESPOKE_PASSPORTS = listOf(
             PassportCoverVariantEntry(
                 variant = PassportCoverVariant.VIETNAM_NAVY,
                 palette = PassportCoverPalette(
-                    primaryLeather = "#1A2B4C",
-                    darkerEdge = "#0F1A2D",
+                    primaryLeather = "#162646",
+                    darkerEdge = "#0D1830",
                     goldFoilInk = "#C9A227",
                 ),
             ),
             PassportCoverVariantEntry(
                 variant = PassportCoverVariant.VIETNAM_GREEN,
                 palette = PassportCoverPalette(
-                    primaryLeather = "#194230",
-                    darkerEdge = "#0E2A1E",
+                    primaryLeather = "#163A2B",
+                    darkerEdge = "#0E261C",
                     goldFoilInk = "#C9A227",
                 ),
             ),
         ),
         bilingualHeader = BilingualHeader(
             primaryLine = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
-            secondaryLine = "SOCIALIST REPUBLIC OF VIETNAM",
+            secondaryLine = "HỘ CHIẾU · PASSPORT",
         ),
         emblemName = "Vietnam National Emblem",
         hasEPassportChip = true,
@@ -113,19 +113,27 @@ private val BESPOKE_PASSPORTS = listOf(
         hasEPassportChip = true,
     ),
 
-    // Japan - Crimson Red
+    // Japan - 10-Year Crimson (default) + 5-Year Navy variant
     NationalityEntry(
         iso2 = "JP",
         iso3 = "JPN",
         displayName = "Japan",
         nativeName = "日本",
-        defaultVariant = PassportCoverVariant.STANDARD,
+        defaultVariant = PassportCoverVariant.JAPAN_CRIMSON,
         variants = listOf(
             PassportCoverVariantEntry(
-                variant = PassportCoverVariant.STANDARD,
+                variant = PassportCoverVariant.JAPAN_CRIMSON,
                 palette = PassportCoverPalette(
-                    primaryLeather = "#9E1B24",
+                    primaryLeather = "#9B1B26",
                     darkerEdge = "#6B1218",
+                    goldFoilInk = "#C9A227",
+                ),
+            ),
+            PassportCoverVariantEntry(
+                variant = PassportCoverVariant.JAPAN_NAVY,
+                palette = PassportCoverPalette(
+                    primaryLeather = "#1B2A4A",
+                    darkerEdge = "#0F1A2D",
                     goldFoilInk = "#C9A227",
                 ),
             ),
@@ -138,7 +146,7 @@ private val BESPOKE_PASSPORTS = listOf(
         hasEPassportChip = true,
     ),
 
-    // United States - Navy Blue
+    // United States - Deep Navy Blue
     NationalityEntry(
         iso2 = "US",
         iso3 = "USA",
@@ -149,15 +157,15 @@ private val BESPOKE_PASSPORTS = listOf(
             PassportCoverVariantEntry(
                 variant = PassportCoverVariant.STANDARD,
                 palette = PassportCoverPalette(
-                    primaryLeather = "#162647",
+                    primaryLeather = "#162544",
                     darkerEdge = "#0D1830",
                     goldFoilInk = "#C9A227",
                 ),
             ),
         ),
         bilingualHeader = BilingualHeader(
-            primaryLine = "UNITED STATES OF AMERICA",
-            secondaryLine = "PASSPORT",
+            primaryLine = "PASSPORT",
+            secondaryLine = "United States of America",
         ),
         emblemName = "Great Seal of the United States",
         hasEPassportChip = true,
@@ -174,7 +182,7 @@ private val BESPOKE_PASSPORTS = listOf(
             PassportCoverVariantEntry(
                 variant = PassportCoverVariant.STANDARD,
                 palette = PassportCoverPalette(
-                    primaryLeather = "#101D35",
+                    primaryLeather = "#0F1C33",
                     darkerEdge = "#080F1B",
                     goldFoilInk = "#C9A227",
                 ),
@@ -188,7 +196,7 @@ private val BESPOKE_PASSPORTS = listOf(
         hasEPassportChip = true,
     ),
 
-    // France - Burgundy Red (EU)
+    // France - EU Burgundy
     NationalityEntry(
         iso2 = "FR",
         iso3 = "FRA",
@@ -199,14 +207,14 @@ private val BESPOKE_PASSPORTS = listOf(
             PassportCoverVariantEntry(
                 variant = PassportCoverVariant.STANDARD,
                 palette = PassportCoverPalette(
-                    primaryLeather = "#5B1D2B",
+                    primaryLeather = "#5A1A28",
                     darkerEdge = "#3D141D",
                     goldFoilInk = "#C9A227",
                 ),
             ),
         ),
         bilingualHeader = BilingualHeader(
-            primaryLine = "RÉPUBLIQUE FRANÇAISE",
+            primaryLine = "UNION EUROPÉENNE · RÉPUBLIQUE FRANÇAISE",
             secondaryLine = "PASSEPORT",
         ),
         emblemName = "French Republic Emblem",
@@ -313,7 +321,7 @@ private val BESPOKE_PASSPORTS = listOf(
         hasEPassportChip = true,
     ),
 
-    // Switzerland - Red
+    // Switzerland - Red with asymmetric modern Swiss design
     NationalityEntry(
         iso2 = "CH",
         iso3 = "CHE",
@@ -331,8 +339,8 @@ private val BESPOKE_PASSPORTS = listOf(
             ),
         ),
         bilingualHeader = BilingualHeader(
-            primaryLine = "SCHWEIZERISCHE EIDGENOSSENSCHAFT",
-            secondaryLine = "CONFÉDÉRATION SUISSE · CONFEDERAZIONE SVIZZERA",
+            primaryLine = "Schweizer Pass\nPasseport suisse\nPassaporto svizzero\nPassport svizzer",
+            secondaryLine = "Swiss passport",
         ),
         emblemName = "Swiss Cross",
         hasEPassportChip = true,
@@ -801,7 +809,7 @@ private val AFRICA_PASSPORTS = listOf(
 // Eastern Europe & Central Asia
 private val EASTERN_EUROPE_PASSPORTS = listOf(
     standardEntry("AL", "ALB", "Albania", CRIMSON_RED, "Shqipëri"),
-    standardEntry("AM", "ARM", "Armenia", NAVY_BLUE, "Հայdelays"),
+    standardEntry("AM", "ARM", "Armenia", NAVY_BLUE, "Հdelays"),
     standardEntry("AZ", "AZE", "Azerbaijan", FOREST_GREEN, "Azərbaycan"),
     standardEntry("BY", "BLR", "Belarus", NAVY_BLUE, "Беларусь"),
     standardEntry("BA", "BIH", "Bosnia and Herzegovina", NAVY_BLUE),

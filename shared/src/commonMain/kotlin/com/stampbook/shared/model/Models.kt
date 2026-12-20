@@ -67,6 +67,10 @@ data class PassportStamp(
     val ticketId: String?,
     val tripId: String?,
     val createdAtEpochMs: Long,
+    /** V3: Normalized X position (0.0-1.0) for free-place stamps. */
+    val posX: Double = 0.5,
+    /** V3: Normalized Y position (0.0-1.0) for free-place stamps. */
+    val posY: Double = 0.5,
 )
 
 data class Trip(

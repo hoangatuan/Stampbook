@@ -330,6 +330,8 @@ struct PassportPageFlipView: View {
         switch name?.uppercased() {
         case "VIETNAM_NAVY": return .vietnamNavy
         case "VIETNAM_GREEN": return .vietnamGreen
+        case "JAPAN_CRIMSON": return .japanCrimson
+        case "JAPAN_NAVY": return .japanNavy
         default: return .standard
         }
     }

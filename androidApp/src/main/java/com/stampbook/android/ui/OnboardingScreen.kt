@@ -437,6 +437,8 @@ private fun variantLabel(variant: PassportCoverVariant): String = when (variant)
     PassportCoverVariant.STANDARD -> "Standard"
     PassportCoverVariant.VIETNAM_NAVY -> "New Deep Navy"
     PassportCoverVariant.VIETNAM_GREEN -> "Classic Dark Green"
+    PassportCoverVariant.JAPAN_CRIMSON -> "10-Year Crimson"
+    PassportCoverVariant.JAPAN_NAVY -> "5-Year Navy"
 }
 
 private fun parseHexColor(hex: String): Color {

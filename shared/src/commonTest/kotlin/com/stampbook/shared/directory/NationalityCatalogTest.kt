@@ -44,15 +44,15 @@ class NationalityCatalogTest {
 
         // Default palette (Navy)
         val navyPalette = NationalityCatalog.coverPaletteFor(vietnam)
-        assertEquals("#1A2B4C", navyPalette.primaryLeather)
+        assertEquals("#162646", navyPalette.primaryLeather)
 
         // Explicit Navy variant
         val explicitNavy = NationalityCatalog.coverPaletteFor(vietnam, PassportCoverVariant.VIETNAM_NAVY)
-        assertEquals("#1A2B4C", explicitNavy.primaryLeather)
+        assertEquals("#162646", explicitNavy.primaryLeather)
 
         // Green variant
         val greenPalette = NationalityCatalog.coverPaletteFor(vietnam, PassportCoverVariant.VIETNAM_GREEN)
-        assertEquals("#194230", greenPalette.primaryLeather)
+        assertEquals("#163A2B", greenPalette.primaryLeather)
     }
 
     @Test
@@ -66,14 +66,23 @@ class NationalityCatalogTest {
     }
 
     @Test
-    fun japanHasCrimsonCover() {
+    fun japanHasCrimsonAndNavyVariants() {
         val japan = NationalityCatalog.nationality("JP")
         assertNotNull(japan)
         assertEquals("Japan", japan.displayName)
         assertEquals("日本", japan.nativeName)
+        assertEquals(2, japan.variants.size)
 
+        // Default should be crimson (10-year passport)
+        assertEquals(PassportCoverVariant.JAPAN_CRIMSON, japan.defaultVariant)
+
+        // Default palette (Crimson)
         val palette = NationalityCatalog.coverPaletteFor(japan)
-        assertEquals("#9E1B24", palette.primaryLeather)
+        assertEquals("#9B1B26", palette.primaryLeather)
+
+        // Navy variant (5-year passport)
+        val navyPalette = NationalityCatalog.coverPaletteFor(japan, PassportCoverVariant.JAPAN_NAVY)
+        assertEquals("#1B2A4A", navyPalette.primaryLeather)
     }
 
     @Test

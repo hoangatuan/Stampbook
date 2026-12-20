@@ -215,6 +215,8 @@ struct OnboardingView: View {
         case .standard: return "Standard"
         case .vietnamNavy: return "New Deep Navy"
         case .vietnamGreen: return "Classic Dark Green"
+        case .japanCrimson: return "10-Year Crimson"
+        case .japanNavy: return "5-Year Navy"
         default: return "Standard"
         }
     }

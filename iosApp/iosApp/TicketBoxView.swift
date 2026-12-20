@@ -20,7 +20,9 @@ struct TicketBoxView: View {
                                 ThermalBoardingPassView(
                                     ticket: ticket,
                                     stamp: store.stamps.first { $0.ticketId == ticket.id },
-                                    livery: store.airlineLivery(for: ticket.airlineCode)
+                                    livery: store.airlineLivery(for: ticket.airlineCode),
+                                    originCity: store.cityForAirport(ticket.originIata),
+                                    destinationCity: store.cityForAirport(ticket.destinationIata)
                                 )
                                 .padding(.horizontal)
                             }
