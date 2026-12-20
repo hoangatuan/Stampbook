@@ -1,201 +1,253 @@
 import SwiftUI
 import Shared
 
-/// First-launch onboarding flow for nationality selection and passport setup.
+/// V3 · Visual Passport Tile Grid — Nationality-first 2-step flow.
 struct OnboardingView: View {
     @EnvironmentObject private var store: StampbookStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var searchQuery = ""
+    @State private var step: OnboardingStep = .selectNationality
     @State private var selectedNationality: NationalityEntry?
-    @State private var holderName = ""
     @State private var selectedVariant: PassportCoverVariant = .standard
-    @State private var step: OnboardingStep = .nationality
+    @State private var holderName: String = ""
+    @State private var searchQuery: String = ""
 
-    private var filteredNationalities: [NationalityEntry] {
-        store.sdk.searchNationalities(query: searchQuery)
+    private enum OnboardingStep {
+        case selectNationality
+        case passportReveal
     }
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                // Warm paper background
-                Color(red: 0.91, green: 0.86, blue: 0.77)
-                    .ignoresSafeArea()
-
-                VStack(spacing: 0) {
-                    switch step {
-                    case .nationality:
-                        nationalityStep
-                    case .name:
-                        nameStep
-                    case .preview:
-                        previewStep
-                    }
+            Group {
+                switch step {
+                case .selectNationality:
+                    nationalitySelectionStep
+                case .passportReveal:
+                    passportRevealStep
                 }
             }
-            .navigationTitle(step.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    if step != .nationality {
-                        Button("Back") { goBack() }
-                    }
-                }
-            }
+            .background(Color(red: 0.96, green: 0.94, blue: 0.90))
         }
     }
 
-    // MARK: - Step Views
+    // MARK: - Step 1: Nationality Selection
 
-    private var nationalityStep: some View {
-        VStack(spacing: 16) {
-            Text("Select Your Nationality")
-                .font(.title2.weight(.semibold))
-                .padding(.top, 24)
-
-            TextField("Search countries...", text: $searchQuery)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal)
-
-            ScrollView {
-                LazyVStack(spacing: 8) {
-                    ForEach(filteredNationalities, id: \.iso2) { nationality in
-                        NationalityRow(
-                            nationality: nationality,
-                            isSelected: selectedNationality?.iso2 == nationality.iso2
-                        ) {
-                            selectedNationality = nationality
-                            if nationality.variants.count > 1 {
-                                // Country has variants (e.g., Vietnam)
-                                selectedVariant = nationality.defaultVariant
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal)
-            }
-
-            Button(action: { step = .name }) {
-                Text("Continue")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color(red: 0.12, green: 0.16, blue: 0.27), in: RoundedRectangle(cornerRadius: 12))
-            }
-            .disabled(selectedNationality == nil)
-            .opacity(selectedNationality == nil ? 0.5 : 1)
-            .padding()
+    private var nationalitySelectionStep: some View {
+        VStack(spacing: 0) {
+            stepOneHeader
+            searchBar
+            nationalityGrid
         }
+        .navigationBarTitleDisplayMode(.inline)
     }
 
-    private var nameStep: some View {
-        VStack(spacing: 24) {
-            Text("Enter Your Name")
-                .font(.title2.weight(.semibold))
-                .padding(.top, 24)
+    private var stepOneHeader: some View {
+        VStack(spacing: 8) {
+            Text("Choose your nationality")
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
 
-            Text("As shown on your passport")
+            Text("Your passport cover will match your country")
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
+        }
+        .padding(.top, 24)
+        .padding(.bottom, 16)
+    }
 
-            TextField("Full Name", text: $holderName)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, 32)
-                .autocorrectionDisabled()
-
-            if let nationality = selectedNationality, nationality.variants.count > 1 {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Passport Cover Style")
-                        .font(.headline)
-
-                    ForEach(nationality.variants, id: \.variant) { variantEntry in
-                        Button {
-                            selectedVariant = variantEntry.variant
-                        } label: {
-                            HStack {
-                                Circle()
-                                    .fill(Color(hex: variantEntry.palette.primaryLeather))
-                                    .frame(width: 32, height: 32)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(Color(red: 0.79, green: 0.64, blue: 0.15), lineWidth: selectedVariant == variantEntry.variant ? 2 : 0)
-                                    )
-
-                                Text(variantLabel(variantEntry.variant))
-                                    .foregroundStyle(.primary)
-
-                                Spacer()
-
-                                if selectedVariant == variantEntry.variant {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(Color(red: 0.79, green: 0.64, blue: 0.15))
-                                }
-                            }
-                            .padding(.vertical, 8)
-                        }
-                    }
+    private var searchBar: some View {
+        HStack {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Search country or code", text: $searchQuery)
+                .textFieldStyle(.plain)
+            if !searchQuery.isEmpty {
+                Button(action: { searchQuery = "" }) {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 32)
             }
+        }
+        .padding(12)
+        .background(Color.white)
+        .cornerRadius(10)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.3), lineWidth: 1))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+    }
 
-            Spacer()
-
-            Button(action: { step = .preview }) {
-                Text("Preview Passport")
-                    .font(.headline)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color(red: 0.12, green: 0.16, blue: 0.27), in: RoundedRectangle(cornerRadius: 12))
+    private var nationalityGrid: some View {
+        let nationalities = filteredNationalities
+        return ScrollView {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                ForEach(nationalities, id: \.iso2) { nationality in
+                    PassportTileView(
+                        nationality: nationality,
+                        palette: store.coverPalette(for: nationality.iso2),
+                        onSelect: {
+                            selectedNationality = nationality
+                            selectedVariant = nationality.defaultVariant
+                            withAnimation(.spring(response: 0.3)) {
+                                step = .passportReveal
+                            }
+                        }
+                    )
+                }
             }
-            .disabled(holderName.trimmingCharacters(in: .whitespaces).isEmpty)
-            .opacity(holderName.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
-            .padding()
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
         }
     }
 
-    private var previewStep: some View {
-        VStack(spacing: 24) {
-            Text("Your Passport")
-                .font(.title2.weight(.semibold))
-                .padding(.top, 24)
+    private var filteredNationalities: [NationalityEntry] {
+        let all = store.allNationalities()
+        if searchQuery.isEmpty { return all }
+        let query = searchQuery.lowercased()
+        return all.filter {
+            $0.iso2.lowercased().contains(query) ||
+            $0.iso3.lowercased().contains(query) ||
+            $0.displayName.lowercased().contains(query) ||
+            ($0.nativeName?.lowercased().contains(query) ?? false)
+        }
+    }
 
+    // MARK: - Step 2: Passport Reveal
+
+    private var passportRevealStep: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                passportRevealHeader
+                passportPreviewSection
+                if hasMultipleVariants {
+                    editionToggleSection
+                }
+                holderNameSection
+                mrzPreviewSection
+                signAndIssueCTA
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: { withAnimation { step = .selectNationality } }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                        Text("Change country")
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+                }
+            }
+        }
+    }
+
+    private var passportRevealHeader: some View {
+        VStack(spacing: 4) {
+            Text("Your \(selectedNationality?.displayName ?? "") Passport")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+        }
+    }
+
+    private var passportPreviewSection: some View {
+        Group {
             if let nationality = selectedNationality {
                 AuthenticPassportCoverView(
                     nationality: nationality,
                     variant: selectedVariant,
-                    holderName: holderName
+                    holderName: ""
                 )
-                .frame(width: 280, height: 400)
-                .shadow(radius: 8, y: 4)
+                .frame(width: 220, height: 310)
+                .shadow(color: .black.opacity(0.2), radius: 8, y: 4)
             }
-
-            Spacer()
-
-            Button(action: completeOnboarding) {
-                Text("Open My Passport")
-                    .font(.headline)
-                    .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color(red: 0.79, green: 0.64, blue: 0.15), in: RoundedRectangle(cornerRadius: 12))
-            }
-            .padding()
         }
     }
 
-    // MARK: - Helpers
+    private var hasMultipleVariants: Bool {
+        guard let nationality = selectedNationality else { return false }
+        return nationality.variants.count > 1
+    }
 
-    private func goBack() {
-        switch step {
-        case .nationality:
-            break
-        case .name:
-            step = .nationality
-        case .preview:
-            step = .name
+    private var editionToggleSection: some View {
+        VStack(spacing: 8) {
+            Text("Edition")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 12) {
+                if let nationality = selectedNationality {
+                    ForEach(nationality.variants, id: \.variant) { variantEntry in
+                        EditionPillButton(
+                            label: variantLabel(variantEntry.variant),
+                            isSelected: selectedVariant == variantEntry.variant,
+                            color: Color(hex: variantEntry.palette.primaryLeather),
+                            onTap: { selectedVariant = variantEntry.variant }
+                        )
+                    }
+                }
+            }
         }
+    }
+
+    private var holderNameSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Holder Name (for Bio-Data Page)")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+
+            TextField("Enter your name", text: $holderName)
+                .textFieldStyle(.plain)
+                .padding(14)
+                .background(Color.white)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.gray.opacity(0.3), lineWidth: 1))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.characters)
+        }
+    }
+
+    private var mrzPreviewSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("MRZ Preview")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+
+            Text(mrzPreview)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.white)
+                .cornerRadius(8)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.2), lineWidth: 1))
+        }
+    }
+
+    private var mrzPreview: String {
+        guard let nationality = selectedNationality else { return "P<..." }
+        return store.generateMrzPreview(
+            nationalityCode: nationality.iso2,
+            holderName: holderName.isEmpty ? "TRAVELER" : holderName
+        )
+    }
+
+    private var signAndIssueCTA: some View {
+        Button(action: completeOnboarding) {
+            HStack {
+                Image(systemName: "signature")
+                Text("Sign & Issue")
+            }
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(Color(red: 0.12, green: 0.16, blue: 0.27))
+            .cornerRadius(12)
+        }
+        .padding(.top, 8)
     }
 
     private func completeOnboarding() {
@@ -203,7 +255,9 @@ struct OnboardingView: View {
         Task {
             await store.updateNationality(
                 nationalityCode: nationality.iso2,
-                holderName: holderName.trimmingCharacters(in: .whitespaces),
+                holderName: holderName.trimmingCharacters(in: .whitespaces).isEmpty
+                    ? "TRAVELER"
+                    : holderName.trimmingCharacters(in: .whitespaces),
                 coverVariant: selectedVariant
             )
             dismiss()
@@ -222,67 +276,123 @@ struct OnboardingView: View {
     }
 }
 
-private struct NationalityRow: View {
+// MARK: - Passport Tile View
+
+private struct PassportTileView: View {
     let nationality: NationalityEntry
-    let isSelected: Bool
+    let palette: PassportCoverPalette
     let onSelect: () -> Void
 
     var body: some View {
         Button(action: onSelect) {
-            HStack {
-                // Flag emoji from ISO code (simplified)
-                Text(flagEmoji(for: nationality.iso2))
-                    .font(.title2)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(nationality.displayName)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
-                    if let nativeName = nationality.nativeName {
-                        Text(nativeName)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Spacer()
-
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .foregroundStyle(Color(red: 0.79, green: 0.64, blue: 0.15))
-                }
+            VStack(spacing: 8) {
+                miniPassportCover
+                tileLabel
             }
-            .padding(.vertical, 10)
-            .padding(.horizontal, 12)
-            .background(
-                isSelected ? Color(red: 0.79, green: 0.64, blue: 0.15).opacity(0.15) : Color.clear,
-                in: RoundedRectangle(cornerRadius: 10)
-            )
+            .padding(12)
+            .background(Color.white)
+            .cornerRadius(12)
+            .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var miniPassportCover: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color(hex: palette.primaryLeather))
+            .frame(width: 80, height: 110)
+            .overlay(miniPassportContent)
+            .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
+    }
+
+    private var miniPassportContent: some View {
+        VStack(spacing: 4) {
+            Spacer().frame(height: 8)
+            Circle()
+                .strokeBorder(Color(hex: palette.goldFoilInk), lineWidth: 1)
+                .frame(width: 28, height: 28)
+                .overlay(miniEmblemIcon)
+            Spacer()
+            Text("PASSPORT")
+                .font(.system(size: 6, weight: .bold))
+                .foregroundStyle(Color(hex: palette.goldFoilInk))
+            biometricIcon
+            Spacer().frame(height: 6)
         }
     }
 
-    private func flagEmoji(for iso2: String) -> String {
-        let base: UInt32 = 127397
-        var result = ""
-        for scalar in iso2.uppercased().unicodeScalars {
-            if let flag = UnicodeScalar(base + scalar.value) {
-                result.append(String(flag))
-            }
+    private var miniEmblemIcon: some View {
+        Image(systemName: "shield.fill")
+            .font(.system(size: 12))
+            .foregroundStyle(Color(hex: palette.goldFoilInk))
+    }
+
+    private var biometricIcon: some View {
+        Image(systemName: "simcard.fill")
+            .font(.system(size: 6))
+            .foregroundStyle(Color(hex: palette.goldFoilInk).opacity(0.7))
+    }
+
+    private var tileLabel: some View {
+        HStack(spacing: 6) {
+            Text(flagEmoji(for: nationality.iso2))
+                .font(.title3)
+            Text(nationality.displayName)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+                .lineLimit(1)
         }
-        return result.isEmpty ? "🏳️" : result
     }
 }
 
-private enum OnboardingStep {
-    case nationality
-    case name
-    case preview
+// MARK: - Edition Pill Button
 
-    var title: String {
-        switch self {
-        case .nationality: return "Select Nationality"
-        case .name: return "Your Details"
-        case .preview: return "Preview"
+private struct EditionPillButton: View {
+    let label: String
+    let isSelected: Bool
+    let color: Color
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(color)
+                    .frame(width: 14, height: 14)
+                Text(label)
+                    .font(.caption.weight(.medium))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(isSelected ? color.opacity(0.15) : Color.gray.opacity(0.1))
+            .cornerRadius(20)
+            .overlay(
+                RoundedRectangle(cornerRadius: 20)
+                    .stroke(isSelected ? color : Color.clear, lineWidth: 2)
+            )
         }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Helpers
+
+private func flagEmoji(for iso2: String) -> String {
+    let base: UInt32 = 0x1F1E6 - UInt32(UnicodeScalar("A").value)
+    return iso2.uppercased().unicodeScalars.compactMap {
+        UnicodeScalar(base + $0.value).map { String($0) }
+    }.joined()
+}
+
+extension Color {
+    init(hex: String) {
+        let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        var value: UInt64 = 0
+        Scanner(string: cleaned).scanHexInt64(&value)
+        self.init(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
     }
 }

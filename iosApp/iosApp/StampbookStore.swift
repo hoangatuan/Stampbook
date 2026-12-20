@@ -62,6 +62,14 @@ final class StampbookStore: ObservableObject {
         sdk.cityForAirport(iata: iata)
     }
 
+    func allNationalities() -> [NationalityEntry] {
+        sdk.allNationalities()
+    }
+
+    func generateMrzPreview(nationalityCode: String, holderName: String) -> String {
+        sdk.generateMrzPreview(nationalityCode: nationalityCode, holderName: holderName)
+    }
+
     func importSample(_ id: String) async {
         do {
             let outcome = try await sdk.importSample(sampleId: id)
