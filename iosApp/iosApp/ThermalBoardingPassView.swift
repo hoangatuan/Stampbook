@@ -450,7 +450,6 @@ private struct BoardingPassShape: Shape {
         var path = Path()
 
         let cornerRadius: CGFloat = 12
-        let notchRadius: CGFloat = 10
 
         if isHorizontal {
             // Horizontal layout with right stub

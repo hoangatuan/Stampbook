@@ -22,7 +22,7 @@ final class StampbookStore: ObservableObject {
 
     func start() async {
         try? await sdk.bootstrap(displayName: "Traveler", homeAirportIata: "SIN")
-        needsOnboarding = try! await sdk.needsOnboarding()
+        needsOnboarding = (try? await sdk.needsOnboarding())?.boolValue ?? true
         async let passportWatch: Void = watchPassport()
         async let ticketWatch: Void = watchTickets()
         async let stampWatch: Void = watchStamps()
