@@ -557,18 +557,15 @@ private fun PassportPageContent(
 
             Spacer(Modifier.height(8.dp))
 
-            // 2x2 stamp grid: only stamps with default position (posX == 0.5 && posY == 0.5)
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(4) { slot ->
-                    val stamp = gridStamps.firstOrNull { it.slotIndex == slot }
-                    if (stamp != null) {
-                        IllustratedStampBadge(stamp = stamp, sdk = sdk)
-                    } else {
-                        EmptyStampSlot()
+            // V3 Free-Place: Only render existing grid stamps, no empty placeholders
+            if (gridStamps.isNotEmpty()) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(gridStamps.size) { index ->
+                        IllustratedStampBadge(stamp = gridStamps[index], sdk = sdk)
                     }
                 }
             }
@@ -590,20 +587,6 @@ private fun PassportPageContent(
             }
         }
     }
-}
-
-@Composable
-private fun EmptyStampSlot() {
-    Box(
-        modifier = Modifier
-            .height(110.dp)
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = Color(0xFFD6C89A),
-                shape = RoundedCornerShape(10.dp),
-            ),
-    )
 }
 
 private fun variantFromString(name: String?): PassportCoverVariant = when (name?.uppercase()) {

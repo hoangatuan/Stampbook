@@ -339,7 +339,7 @@ struct PassportPageFlipView: View {
     private func pageContentOverlay(page: Int, pageStamps: [PassportStamp], width: CGFloat, height: CGFloat) -> some View {
         // Filter out the pending stamp (not yet placed)
         let visibleStamps = pageStamps.filter { $0.id != pendingStampId }
-        // Stamps with default position go in the grid
+        // Stamps with default position go in the grid area
         let gridStamps = visibleStamps.filter { $0.posX == 0.5 && $0.posY == 0.5 }
         // Stamps with custom position go in the free-place layer
         let freePlacedStamps = visibleStamps.filter { $0.posX != 0.5 || $0.posY != 0.5 }
@@ -352,20 +352,20 @@ struct PassportPageFlipView: View {
                     .padding(.top, 12)
                     .padding(.leading, 12)
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    ForEach(0..<4, id: \.self) { slot in
-                        if let stamp = gridStamps.first(where: { Int($0.slotIndex) == slot }) {
+                // V3 Free-Place: Only render existing grid stamps, no empty placeholders
+                if !gridStamps.isEmpty {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(gridStamps, id: \.id) { stamp in
                             IllustratedStampBadge(stamp: stamp)
-                        } else {
-                            EmptyStampSlot()
                         }
                     }
+                    .padding(12)
                 }
-                .padding(12)
 
                 Spacer()
             }
 
+            // Free-placed stamps at custom positions
             ForEach(freePlacedStamps, id: \.id) { stamp in
                 IllustratedStampBadge(stamp: stamp)
                     .frame(width: 100, height: 100)
@@ -482,12 +482,3 @@ struct PassportPageFlipView: View {
     }
 }
 
-// MARK: - Empty Stamp Slot
-
-private struct EmptyStampSlot: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 10)
-            .stroke(Color(red: 0.84, green: 0.77, blue: 0.60), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
-            .frame(height: 110)
-    }
-}
