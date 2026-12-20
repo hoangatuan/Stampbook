@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -166,22 +167,35 @@ private fun VietnamPassportLayout(goldColor: Color) {
     ) {
         Spacer(Modifier.height(12.dp))
 
+        // Top header (centered, 2 lines)
         Text(
             text = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
-            fontSize = 8.sp,
+            fontSize = 7.sp,
             fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif,
             color = goldColor,
             textAlign = TextAlign.Center,
-            lineHeight = 10.sp,
+            lineHeight = 9.sp,
             maxLines = 2,
         )
-
-        Spacer(Modifier.weight(0.2f))
-
-        VietnamCoatOfArms(color = goldColor, modifier = Modifier.size(85.dp))
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "SOCIALIST REPUBLIC OF VIETNAM",
+            fontSize = 6.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Serif,
+            color = goldColor.copy(alpha = 0.9f),
+            textAlign = TextAlign.Center,
+        )
 
         Spacer(Modifier.weight(0.15f))
 
+        // Rich filled gold-foil Vietnam Coat of Arms
+        RichVietnamCoatOfArms(color = goldColor, modifier = Modifier.size(95.dp))
+
+        Spacer(Modifier.weight(0.1f))
+
+        // HỘ CHIẾU + PASSPORT (centered)
         Text(
             text = "HỘ CHIẾU",
             fontSize = 14.sp,
@@ -193,14 +207,16 @@ private fun VietnamPassportLayout(goldColor: Color) {
         Spacer(Modifier.height(2.dp))
         Text(
             text = "PASSPORT",
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Serif,
             color = goldColor,
             letterSpacing = 2.sp,
         )
 
-        Spacer(Modifier.weight(0.3f))
+        Spacer(Modifier.weight(0.25f))
 
+        // ICAO BiometricChipSymbol at bottom
         BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
 
         Spacer(Modifier.height(12.dp))
@@ -514,34 +530,63 @@ private fun SwissCross(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
-// MARK: - Vietnam Coat of Arms
+// MARK: - Rich Vietnam Coat of Arms (64×64 coord space design)
 
 @Composable
-private fun VietnamCoatOfArms(color: Color, modifier: Modifier = Modifier) {
+private fun RichVietnamCoatOfArms(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val centerX = size.width / 2
-        val starRadius = size.width * 0.18f
+        val scale = minOf(size.width, size.height) / 64f
 
-        drawStar(color, centerX, size.height * 0.35f, starRadius, 5)
+        // Circular emblem disc with gold border
+        val discCenter = Offset(32f * scale, 26f * scale)
+        val discRadius = 17f * scale
 
-        drawWreathBranch(color, isLeft = true)
-        drawWreathBranch(color, isLeft = false)
+        // Outer circle border
+        drawCircle(
+            color = color,
+            radius = discRadius,
+            center = discCenter,
+            style = Stroke(width = 1.5f * scale),
+        )
 
-        drawCogwheelArc(color)
+        // Subtle embossed interior
+        drawCircle(
+            color = color.copy(alpha = 0.12f),
+            radius = discRadius - 1.5f * scale,
+            center = discCenter,
+        )
 
-        drawRibbon(color)
+        // Sharp 5-pointed gold star centered
+        drawFilledStar(color, discCenter, 10f * scale, 5)
+
+        // Left rice wreath
+        drawRichWreath(color, scale, isLeft = true)
+        // Right rice wreath
+        drawRichWreath(color, scale, isLeft = false)
+
+        // Toothed gold cogwheel at bottom center
+        drawRichCogwheel(color, scale)
+
+        // Solid curved gold ribbon banner
+        drawRichRibbon(color, scale)
     }
 }
 
-private fun DrawScope.drawStar(color: Color, cx: Float, cy: Float, radius: Float, points: Int) {
+// Legacy alias for backward compatibility
+@Composable
+private fun VietnamCoatOfArms(color: Color, modifier: Modifier = Modifier) {
+    RichVietnamCoatOfArms(color = color, modifier = modifier)
+}
+
+private fun DrawScope.drawFilledStar(color: Color, center: Offset, radius: Float, points: Int) {
     val path = Path()
     val innerRadius = radius * 0.4f
 
     for (i in 0 until points * 2) {
         val angle = (i * PI / points - PI / 2).toFloat()
         val r = if (i % 2 == 0) radius else innerRadius
-        val x = cx + cos(angle) * r
-        val y = cy + sin(angle) * r
+        val x = center.x + cos(angle) * r
+        val y = center.y + sin(angle) * r
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
     path.close()
@@ -549,46 +594,107 @@ private fun DrawScope.drawStar(color: Color, cx: Float, cy: Float, radius: Float
     drawPath(path, color)
 }
 
+private fun DrawScope.drawRichWreath(color: Color, scale: Float, isLeft: Boolean) {
+    // Plump curved stalk arc
+    val path = Path()
+    if (isLeft) {
+        path.moveTo(12f * scale, 28f * scale)
+        path.quadraticTo(6f * scale, 44f * scale, 26f * scale, 52f * scale)
+    } else {
+        path.moveTo(52f * scale, 28f * scale)
+        path.quadraticTo(58f * scale, 44f * scale, 38f * scale, 52f * scale)
+    }
+    drawPath(path, color, style = Stroke(width = 1.2f * scale))
+
+    // Filled gold oval rice grains along the arc
+    val grainPositions = if (isLeft) {
+        listOf(
+            Triple(10f, 32f, -50f), Triple(8f, 38f, -35f), Triple(8f, 44f, -20f),
+            Triple(12f, 48f, -5f), Triple(18f, 51f, 15f), Triple(24f, 52f, 30f)
+        )
+    } else {
+        listOf(
+            Triple(54f, 32f, 50f), Triple(56f, 38f, 35f), Triple(56f, 44f, 20f),
+            Triple(52f, 48f, 5f), Triple(46f, 51f, -15f), Triple(40f, 52f, -30f)
+        )
+    }
+
+    for ((x, y, angleDeg) in grainPositions) {
+        rotate(angleDeg, pivot = Offset(x * scale, y * scale)) {
+            drawOval(
+                color = color,
+                topLeft = Offset((x - 2.5f) * scale, (y - 1f) * scale),
+                size = Size(5f * scale, 2f * scale),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawRichCogwheel(color: Color, scale: Float) {
+    val cx = 32f * scale
+    val cy = 54f * scale
+    val innerR = 3.5f * scale
+    val outerR = 5.5f * scale
+    val teeth = 10
+
+    // Inner circle
+    drawCircle(color = color, radius = innerR, center = Offset(cx, cy))
+
+    // Teeth
+    for (i in 0 until teeth) {
+        val angle = i * 2 * PI.toFloat() / teeth - PI.toFloat() / 2
+        val x1 = cx + cos(angle - 0.2f) * innerR
+        val y1 = cy + sin(angle - 0.2f) * innerR
+        val x2 = cx + cos(angle + 0.2f) * innerR
+        val y2 = cy + sin(angle + 0.2f) * innerR
+        val x3 = cx + cos(angle) * outerR
+        val y3 = cy + sin(angle) * outerR
+
+        val toothPath = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x3, y3)
+            lineTo(x2, y2)
+            close()
+        }
+        drawPath(toothPath, color)
+    }
+}
+
+private fun DrawScope.drawRichRibbon(color: Color, scale: Float) {
+    val ribbonPath = Path().apply {
+        moveTo(16f * scale, 56f * scale)
+        quadraticTo(32f * scale, 60f * scale, 48f * scale, 56f * scale)
+        lineTo(46f * scale, 60f * scale)
+        quadraticTo(32f * scale, 63f * scale, 18f * scale, 60f * scale)
+        close()
+    }
+    drawPath(ribbonPath, color)
+}
+
+/** Simple wreath branch for France RF / Generic emblems (not Vietnam). */
 private fun DrawScope.drawWreathBranch(color: Color, isLeft: Boolean) {
-    // Start from bottom, curve outward, and meet at top
     val direction = if (isLeft) -1f else 1f
     val startX = if (isLeft) size.width * 0.35f else size.width * 0.65f
-
     val path = Path()
     for (i in 0 until 8) {
         val t = i / 7f
         val y = size.height * (0.75f - t * 0.55f)
-        // Curve outward from center to form ( ) shape around the star
         val curve = sin(t * PI.toFloat()) * size.width * 0.25f * direction
         val x = startX + curve
-
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
-
     drawPath(path, color, style = Stroke(width = 2f))
-}
-
-private fun DrawScope.drawCogwheelArc(color: Color) {
-    val centerY = size.height * 0.75f
-    val radius = size.width * 0.35f
-
-    drawArc(
-        color = color,
-        startAngle = 30f,
-        sweepAngle = 120f,
-        useCenter = false,
-        topLeft = Offset(size.width / 2 - radius, centerY - radius),
-        size = Size(radius * 2, radius * 2),
-        style = Stroke(width = 2f),
-    )
 }
 
 private fun DrawScope.drawRibbon(color: Color) {
     val path = Path().apply {
         moveTo(size.width * 0.2f, size.height * 0.85f)
         quadraticTo(size.width * 0.5f, size.height * 0.78f, size.width * 0.8f, size.height * 0.85f)
+        lineTo(size.width * 0.78f, size.height * 0.9f)
+        quadraticTo(size.width * 0.5f, size.height * 0.84f, size.width * 0.22f, size.height * 0.9f)
+        close()
     }
-    drawPath(path, color, style = Stroke(width = 2f))
+    drawPath(path, color)
 }
 
 // MARK: - Singapore Coat of Arms
@@ -631,7 +737,7 @@ private fun DrawScope.drawCrescentAndStars(color: Color, cx: Float, cy: Float) {
     val starY = cy + size.height * 0.02f
     val starSpacing = size.width * 0.05f
     for (i in -2..2) {
-        drawStar(color, cx + i * starSpacing, starY, size.width * 0.025f, 5)
+        drawFilledStar(color, Offset(cx + i * starSpacing, starY), size.width * 0.025f, 5)
     }
 }
 

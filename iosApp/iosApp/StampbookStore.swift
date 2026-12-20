@@ -7,6 +7,8 @@ struct PendingStampPlacement: Equatable {
     let countryCode: String
     let countryName: String
     let pageNumber: Int
+    let originIata: String
+    let destinationIata: String
 }
 
 /// Bridges the shared Kotlin SDK into SwiftUI.
@@ -129,7 +131,9 @@ final class StampbookStore: ObservableObject {
                         stampId: stamp.id,
                         countryCode: stamp.countryCode,
                         countryName: stamp.countryName,
-                        pageNumber: Int(stamp.pageNumber)
+                        pageNumber: Int(stamp.pageNumber),
+                        originIata: originIata,
+                        destinationIata: destinationIata
                     )
                 }
                 return true

@@ -25,6 +25,8 @@ data class PendingStampPlacement(
     val countryCode: String,
     val countryName: String,
     val pageNumber: Int,
+    val originIata: String,
+    val destinationIata: String,
 )
 
 class StampbookViewModel(
@@ -124,6 +126,8 @@ class StampbookViewModel(
                             countryCode = stamp.countryCode,
                             countryName = stamp.countryName,
                             pageNumber = stamp.pageNumber,
+                            originIata = originIata,
+                            destinationIata = destinationIata,
                         )
                     }
                     onComplete(true)

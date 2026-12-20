@@ -59,6 +59,9 @@ fun PassportScreen(
             stampCountryCode = pendingStampPlacement?.countryCode,
             pendingStampId = pendingStampPlacement?.stampId,
             targetPage = pendingStampPlacement?.pageNumber ?: 1,
+            confirmationRoute = pendingStampPlacement?.let {
+                "${it.originIata} → ${it.destinationIata}"
+            },
             onStampPlaced = { pageNumber, posX, posY ->
                 pendingStampPlacement?.let { pending ->
                     onStampPlaced?.invoke(pending.stampId, posX, posY)

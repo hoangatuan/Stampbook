@@ -167,29 +167,48 @@ struct AuthenticPassportCoverView: View {
     private func vietnamPassportLayout(width: CGFloat, height: CGFloat) -> some View {
         VStack(spacing: 0) {
             Spacer().frame(height: height * 0.06)
-            Text("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM")
-                .font(.system(size: width * 0.032, weight: .bold))
-                .tracking(0.5)
-                .foregroundStyle(goldColor)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .padding(.horizontal, 12)
-            Spacer().frame(height: height * 0.05)
-            VietnamCoatOfArms(color: goldColor)
-                .frame(width: width * 0.42, height: width * 0.42)
+            
+            // Top header (centered, 2 lines)
+            VStack(spacing: 2) {
+                Text("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM")
+                    .font(.system(size: width * 0.030, weight: .bold, design: .serif))
+                    .tracking(0.3)
+                    .foregroundStyle(goldColor)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                Text("SOCIALIST REPUBLIC OF VIETNAM")
+                    .font(.system(size: width * 0.024, weight: .semibold, design: .serif))
+                    .tracking(0.5)
+                    .foregroundStyle(goldColor.opacity(0.9))
+            }
+            .padding(.horizontal, 12)
+            
             Spacer().frame(height: height * 0.04)
+            
+            // Rich filled gold-foil Vietnam Coat of Arms
+            RichVietnamCoatOfArms(color: goldColor)
+                .frame(width: width * 0.50, height: width * 0.50)
+            
+            Spacer().frame(height: height * 0.03)
+            
+            // HỘ CHIẾU + PASSPORT (centered)
             VStack(spacing: 2) {
                 Text("HỘ CHIẾU")
                     .font(.system(size: width * 0.055, weight: .bold, design: .serif))
                     .tracking(3)
                 Text("PASSPORT")
-                    .font(.system(size: width * 0.045, weight: .semibold))
+                    .font(.system(size: width * 0.040, weight: .semibold, design: .serif))
                     .tracking(2)
             }
             .foregroundStyle(goldColor)
+            
             Spacer()
-            biometricChip(width: width, height: height)
+            
+            // ICAO BiometricChipSymbol at bottom
+            BiometricChipSymbol(color: goldColor.opacity(0.6))
+                .frame(width: width * 0.14, height: width * 0.09)
+                .padding(.bottom, height * 0.05)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -434,115 +453,157 @@ private struct SwissCrossShape: Shape {
 
 // MARK: - Vietnam Coat of Arms (Star + Rice Wreath + Cogwheel + Ribbon)
 
-private struct VietnamCoatOfArms: View {
+/// Rich filled gold-foil Vietnam Coat of Arms (64×64 coord space design)
+private struct RichVietnamCoatOfArms: View {
     let color: Color
 
     var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
+        Canvas { context, size in
+            let scale = min(size.width, size.height) / 64
 
-            ZStack {
-                VietnamRiceWreath(color: color)
-                VietnamCogwheel(color: color)
-                    .frame(width: w * 0.6, height: h * 0.25)
-                    .offset(y: h * 0.32)
-                FivePointedStar(color: color)
-                    .frame(width: w * 0.35, height: w * 0.35)
-                    .offset(y: -h * 0.08)
-                VietnamRibbon(color: color)
-                    .frame(width: w * 0.7, height: h * 0.12)
-                    .offset(y: h * 0.42)
-            }
-        }
-    }
-}
-
-private struct VietnamRiceWreath: View {
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-
-            ZStack {
-                riceSheafPath(leftSide: true, width: w, height: h)
-                    .stroke(color, lineWidth: 1.5)
-                riceSheafPath(leftSide: false, width: w, height: h)
-                    .stroke(color, lineWidth: 1.5)
-            }
-        }
-    }
-
-    private func riceSheafPath(leftSide: Bool, width: CGFloat, height: CGFloat) -> Path {
-        Path { path in
-            // Start from bottom, curve outward, and meet at top
-            let startX: CGFloat = leftSide ? width * 0.35 : width * 0.65
-            let direction: CGFloat = leftSide ? -1 : 1
-
-            for i in 0..<8 {
-                let t = CGFloat(i) / 7.0
-                let y = height * (0.75 - t * 0.55)
-                // Curve outward from center to form ( ) shape around the star
-                let curve = sin(t * .pi) * width * 0.25 * direction
-                let x = startX + curve
-
-                if i == 0 {
-                    path.move(to: CGPoint(x: x, y: y))
-                } else {
-                    path.addLine(to: CGPoint(x: x, y: y))
-                }
-
-                // Rice grains pointing outward
-                let grainX = x + width * 0.04 * direction
-                let grainY = y + height * 0.02
-                path.addLine(to: CGPoint(x: grainX, y: grainY))
-                path.move(to: CGPoint(x: x, y: y))
-            }
-        }
-    }
-}
-
-private struct VietnamCogwheel: View {
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            CogwheelArcShape()
-                .stroke(color, lineWidth: 1.5)
-        }
-    }
-}
-
-private struct CogwheelArcShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        Path { path in
-            let w = rect.width
-            let h = rect.height
-            let teeth = 12
-            let toothH: CGFloat = h * 0.3
-
-            path.addArc(
-                center: CGPoint(x: w / 2, y: 0),
-                radius: w * 0.45,
-                startAngle: .degrees(30),
-                endAngle: .degrees(150),
-                clockwise: false
+            // Draw circular emblem disc with gold border
+            let discCenter = CGPoint(x: 32 * scale, y: 26 * scale)
+            let discRadius = 17 * scale
+            
+            // Outer circle border
+            context.stroke(
+                Circle().path(in: CGRect(
+                    x: discCenter.x - discRadius,
+                    y: discCenter.y - discRadius,
+                    width: discRadius * 2,
+                    height: discRadius * 2
+                )),
+                with: .color(color),
+                lineWidth: 1.5 * scale
+            )
+            
+            // Subtle embossed interior
+            context.fill(
+                Circle().path(in: CGRect(
+                    x: discCenter.x - discRadius + 1.5 * scale,
+                    y: discCenter.y - discRadius + 1.5 * scale,
+                    width: (discRadius - 1.5 * scale) * 2,
+                    height: (discRadius - 1.5 * scale) * 2
+                )),
+                with: .color(color.opacity(0.12))
             )
 
-            for i in 0..<teeth {
-                let angle = Double(30 + i * 10)
-                let rad = angle * .pi / 180
-                let x = w / 2 + cos(rad) * w * 0.45
-                let y = sin(rad) * w * 0.45
-                let toothX = w / 2 + cos(rad) * (w * 0.45 + toothH * 0.4)
-                let toothY = sin(rad) * (w * 0.45 + toothH * 0.4)
+            // Sharp 5-pointed gold star centered
+            let starPath = starPath(center: discCenter, radius: 10 * scale, points: 5)
+            context.fill(starPath, with: .color(color))
 
-                path.move(to: CGPoint(x: x, y: y))
-                path.addLine(to: CGPoint(x: toothX, y: toothY))
-            }
+            // Left rice wreath (plump curved arc from bottom to top)
+            drawRiceWreath(context: context, scale: scale, isLeft: true, color: color)
+            
+            // Right rice wreath
+            drawRiceWreath(context: context, scale: scale, isLeft: false, color: color)
+
+            // Toothed gold cogwheel at bottom center
+            drawCogwheel(context: context, scale: scale, color: color)
+
+            // Solid curved gold ribbon banner at the base
+            drawRibbon(context: context, scale: scale, color: color)
         }
+    }
+
+    private func starPath(center: CGPoint, radius: CGFloat, points: Int) -> Path {
+        let innerRadius = radius * 0.4
+        var path = Path()
+        
+        for i in 0..<(points * 2) {
+            let angle = CGFloat(i) * .pi / CGFloat(points) - .pi / 2
+            let r = i % 2 == 0 ? radius : innerRadius
+            let pt = CGPoint(x: center.x + cos(angle) * r, y: center.y + sin(angle) * r)
+            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    private func drawRiceWreath(context: GraphicsContext, scale: CGFloat, isLeft: Bool, color: Color) {
+        // Plump curved stalk arc
+        var stalkPath = Path()
+        if isLeft {
+            stalkPath.move(to: CGPoint(x: 12 * scale, y: 28 * scale))
+            stalkPath.addQuadCurve(
+                to: CGPoint(x: 26 * scale, y: 52 * scale),
+                control: CGPoint(x: 6 * scale, y: 44 * scale)
+            )
+        } else {
+            stalkPath.move(to: CGPoint(x: 52 * scale, y: 28 * scale))
+            stalkPath.addQuadCurve(
+                to: CGPoint(x: 38 * scale, y: 52 * scale),
+                control: CGPoint(x: 58 * scale, y: 44 * scale)
+            )
+        }
+        context.stroke(stalkPath, with: .color(color), lineWidth: 1.2 * scale)
+
+        // Filled gold oval rice grains along the arc (6 grains)
+        let grainPositions: [(CGFloat, CGFloat, CGFloat)] = isLeft
+            ? [(10, 32, -50), (8, 38, -35), (8, 44, -20), (12, 48, -5), (18, 51, 15), (24, 52, 30)]
+            : [(54, 32, 50), (56, 38, 35), (56, 44, 20), (52, 48, 5), (46, 51, -15), (40, 52, -30)]
+
+        for (x, y, angleDeg) in grainPositions {
+            var grainTransform = CGAffineTransform.identity
+            grainTransform = grainTransform.translatedBy(x: x * scale, y: y * scale)
+            grainTransform = grainTransform.rotated(by: angleDeg * .pi / 180)
+            
+            let grainPath = Ellipse().path(in: CGRect(x: -2.5 * scale, y: -1 * scale, width: 5 * scale, height: 2 * scale))
+            context.fill(grainPath.applying(grainTransform), with: .color(color))
+        }
+    }
+
+    private func drawCogwheel(context: GraphicsContext, scale: CGFloat, color: Color) {
+        let cx: CGFloat = 32 * scale
+        let cy: CGFloat = 54 * scale
+        let innerR: CGFloat = 3.5 * scale
+        let outerR: CGFloat = 5.5 * scale
+        let teeth = 10
+
+        // Inner circle
+        context.fill(Circle().path(in: CGRect(x: cx - innerR, y: cy - innerR, width: innerR * 2, height: innerR * 2)), with: .color(color))
+
+        // Teeth
+        for i in 0..<teeth {
+            let angle = CGFloat(i) * 2 * .pi / CGFloat(teeth) - .pi / 2
+            var toothPath = Path()
+            let x1 = cx + cos(angle - 0.2) * innerR
+            let y1 = cy + sin(angle - 0.2) * innerR
+            let x2 = cx + cos(angle + 0.2) * innerR
+            let y2 = cy + sin(angle + 0.2) * innerR
+            let x3 = cx + cos(angle) * outerR
+            let y3 = cy + sin(angle) * outerR
+            toothPath.move(to: CGPoint(x: x1, y: y1))
+            toothPath.addLine(to: CGPoint(x: x3, y: y3))
+            toothPath.addLine(to: CGPoint(x: x2, y: y2))
+            toothPath.closeSubpath()
+            context.fill(toothPath, with: .color(color))
+        }
+    }
+
+    private func drawRibbon(context: GraphicsContext, scale: CGFloat, color: Color) {
+        // Solid curved gold ribbon banner
+        var ribbonPath = Path()
+        ribbonPath.move(to: CGPoint(x: 16 * scale, y: 56 * scale))
+        ribbonPath.addQuadCurve(
+            to: CGPoint(x: 48 * scale, y: 56 * scale),
+            control: CGPoint(x: 32 * scale, y: 60 * scale)
+        )
+        ribbonPath.addLine(to: CGPoint(x: 46 * scale, y: 60 * scale))
+        ribbonPath.addQuadCurve(
+            to: CGPoint(x: 18 * scale, y: 60 * scale),
+            control: CGPoint(x: 32 * scale, y: 63 * scale)
+        )
+        ribbonPath.closeSubpath()
+        context.fill(ribbonPath, with: .color(color))
+    }
+}
+
+// Legacy VietnamCoatOfArms for backward compatibility
+private struct VietnamCoatOfArms: View {
+    let color: Color
+    var body: some View {
+        RichVietnamCoatOfArms(color: color)
     }
 }
 

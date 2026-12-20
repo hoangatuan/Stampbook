@@ -31,6 +31,9 @@ struct PassportView: View {
                     stampCountryCode: stampCountryCode,
                     pendingStampId: store.pendingStampPlacement?.stampId,
                     targetPage: store.pendingStampPlacement?.pageNumber ?? 1,
+                    confirmationRoute: store.pendingStampPlacement.map {
+                        "\($0.originIata) → \($0.destinationIata)"
+                    },
                     onStampPlaced: { pageNumber, posX, posY in
                         guard let pending = store.pendingStampPlacement else { return }
                         Task {
