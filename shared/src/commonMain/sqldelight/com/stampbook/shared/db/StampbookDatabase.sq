@@ -1,0 +1,174 @@
+-- Stampbook local schema (version 1).
+-- Future columns belong in numbered .sqm migration files, not in a rewrite of this file.
+-- Example: src/commonMain/sqldelight/com/stampbook/shared/db/1.sqm upgrades v1 → v2.
+
+CREATE TABLE passport (
+    id TEXT NOT NULL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    cover_theme TEXT NOT NULL,
+    home_airport_iata TEXT,
+    created_at_epoch_ms INTEGER NOT NULL
+);
+
+CREATE TABLE trip (
+    id TEXT NOT NULL PRIMARY KEY,
+    title TEXT NOT NULL,
+    start_date_iso TEXT,
+    end_date_iso TEXT,
+    primary_country_code TEXT,
+    notes TEXT,
+    created_at_epoch_ms INTEGER NOT NULL
+);
+
+CREATE TABLE flight_ticket (
+    id TEXT NOT NULL PRIMARY KEY,
+    raw_bcbp TEXT,
+    airline_code TEXT NOT NULL,
+    airline_name TEXT NOT NULL,
+    flight_number TEXT NOT NULL,
+    origin_iata TEXT NOT NULL,
+    destination_iata TEXT NOT NULL,
+    flight_date_iso TEXT NOT NULL,
+    seat TEXT,
+    gate TEXT,
+    cabin_class TEXT,
+    passenger_name TEXT,
+    pnr TEXT,
+    source TEXT NOT NULL,
+    trip_id TEXT REFERENCES trip(id),
+    created_at_epoch_ms INTEGER NOT NULL
+);
+
+CREATE TABLE passport_stamp (
+    id TEXT NOT NULL PRIMARY KEY,
+    country_code TEXT NOT NULL,
+    country_name TEXT NOT NULL,
+    airport_iata TEXT NOT NULL,
+    city_name TEXT NOT NULL,
+    stamp_type TEXT NOT NULL,
+    stamp_date_iso TEXT NOT NULL,
+    art_variant TEXT NOT NULL,
+    page_number INTEGER NOT NULL,
+    slot_index INTEGER NOT NULL,
+    rotation_deg REAL NOT NULL,
+    ticket_id TEXT REFERENCES flight_ticket(id),
+    trip_id TEXT REFERENCES trip(id),
+    created_at_epoch_ms INTEGER NOT NULL
+);
+
+-- One stamp per page slot, so the passport grid never overlaps.
+CREATE UNIQUE INDEX passport_stamp_slot
+    ON passport_stamp(page_number, slot_index);
+
+CREATE INDEX flight_ticket_route_date
+    ON flight_ticket(flight_number, flight_date_iso, origin_iata, destination_iata);
+
+CREATE INDEX passport_stamp_ticket
+    ON passport_stamp(ticket_id);
+
+-- Phase 2: trip photos stay as platform asset ids (PhotoKit / MediaStore).
+-- The binary never has to live in SQLite.
+CREATE TABLE trip_photo_ref (
+    id TEXT NOT NULL PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trip(id),
+    ticket_id TEXT REFERENCES flight_ticket(id),
+    platform_asset_id TEXT NOT NULL,
+    captured_at_epoch_ms INTEGER,
+    latitude REAL,
+    longitude REAL,
+    caption TEXT
+);
+
+CREATE TABLE trip_note (
+    id TEXT NOT NULL PRIMARY KEY,
+    trip_id TEXT NOT NULL REFERENCES trip(id),
+    ticket_id TEXT REFERENCES flight_ticket(id),
+    body TEXT NOT NULL,
+    created_at_epoch_ms INTEGER NOT NULL
+);
+
+selectPassport:
+SELECT * FROM passport LIMIT 1;
+
+upsertPassport:
+INSERT OR REPLACE INTO passport(id, display_name, cover_theme, home_airport_iata, created_at_epoch_ms)
+VALUES (?, ?, ?, ?, ?);
+
+selectAllTickets:
+SELECT * FROM flight_ticket
+ORDER BY flight_date_iso DESC, created_at_epoch_ms DESC;
+
+selectTicketById:
+SELECT * FROM flight_ticket WHERE id = ?;
+
+selectTicketByFlight:
+SELECT * FROM flight_ticket
+WHERE flight_number = ?
+  AND flight_date_iso = ?
+  AND origin_iata = ?
+  AND destination_iata = ?
+LIMIT 1;
+
+insertTicket:
+INSERT INTO flight_ticket(
+    id, raw_bcbp, airline_code, airline_name, flight_number,
+    origin_iata, destination_iata, flight_date_iso, seat, gate,
+    cabin_class, passenger_name, pnr, source, trip_id, created_at_epoch_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteTicket:
+DELETE FROM flight_ticket WHERE id = ?;
+
+selectAllStamps:
+SELECT * FROM passport_stamp
+ORDER BY page_number ASC, slot_index ASC;
+
+selectStampById:
+SELECT * FROM passport_stamp WHERE id = ?;
+
+selectStampByTicketId:
+SELECT * FROM passport_stamp WHERE ticket_id = ? LIMIT 1;
+
+insertStamp:
+INSERT INTO passport_stamp(
+    id, country_code, country_name, airport_iata, city_name, stamp_type,
+    stamp_date_iso, art_variant, page_number, slot_index, rotation_deg,
+    ticket_id, trip_id, created_at_epoch_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteStamp:
+DELETE FROM passport_stamp WHERE id = ?;
+
+deleteStampsForTicket:
+DELETE FROM passport_stamp WHERE ticket_id = ?;
+
+selectAllTrips:
+SELECT * FROM trip
+ORDER BY start_date_iso DESC, created_at_epoch_ms DESC;
+
+selectTripById:
+SELECT * FROM trip WHERE id = ?;
+
+insertTrip:
+INSERT INTO trip(
+    id, title, start_date_iso, end_date_iso, primary_country_code, notes, created_at_epoch_ms
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectPhotosForTrip:
+SELECT * FROM trip_photo_ref
+WHERE trip_id = ?
+ORDER BY captured_at_epoch_ms ASC;
+
+insertPhotoRef:
+INSERT INTO trip_photo_ref(
+    id, trip_id, ticket_id, platform_asset_id, captured_at_epoch_ms, latitude, longitude, caption
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectNotesForTrip:
+SELECT * FROM trip_note
+WHERE trip_id = ?
+ORDER BY created_at_epoch_ms ASC;
+
+insertNote:
+INSERT INTO trip_note(id, trip_id, ticket_id, body, created_at_epoch_ms)
+VALUES (?, ?, ?, ?, ?);
