@@ -3,7 +3,7 @@ import Shared
 
 struct PassportView: View {
     @EnvironmentObject private var store: StampbookStore
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var selectedCountryCode: String?
 
     private var isStampPlacementMode: Binding<Bool> {
         Binding(
@@ -19,15 +19,19 @@ struct PassportView: View {
         )
     }
 
+    private var countries: [VisitedCountrySummary] {
+        store.passportCountrySummaries()
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 if store.pendingStampPlacement == nil {
                     header
-                        .padding(.horizontal)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 18)
                 }
 
-                // V3 · 3D Hardcover Spine Flip page navigation with free-place stamps
                 PassportPageFlipView(
                     isStampPlacementMode: isStampPlacementMode,
                     stampCountryCode: stampCountryCode,
@@ -50,21 +54,141 @@ struct PassportView: View {
                 )
             }
             .background(Color(hex: "#F5EFE4"))
-            .navigationTitle(store.pendingStampPlacement == nil ? "Passport" : "")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar(store.pendingStampPlacement == nil ? .visible : .hidden, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
     private var header: some View {
-        let countries = Set(store.stamps.map(\.countryCode)).count
-        let airports = Set(store.stamps.map(\.airportIata)).count
-        return VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 14) {
             Text(store.passport?.holderName ?? store.passport?.displayName ?? "Traveler")
-                .font(.title2.weight(.semibold))
-            Text("\(countries) countries · \(airports) airports · \(store.stamps.count) stamps")
-                .foregroundStyle(.secondary)
+                .font(.system(size: 28, weight: .semibold, design: .serif))
+                .foregroundStyle(Color(hex: "#1F2A44"))
+
+            if !countries.isEmpty {
+                FlagRibbonView(
+                    countries: countries,
+                    selectedCode: selectedCountryCode,
+                    onSelect: { code in
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedCountryCode = selectedCountryCode == code ? nil : code
+                        }
+                    }
+                )
+
+                if let selected = countries.first(where: { $0.countryCode == selectedCountryCode }) {
+                    Text(countryTooltip(selected))
+                        .font(.caption)
+                        .foregroundStyle(Color(hex: "#5A5346"))
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
+            }
+
+            WorldProgressBar(
+                fraction: CGFloat(store.passportProgressFraction()),
+                caption: store.passportProgressCaption()
+            )
         }
-        .padding(.top, 8)
+    }
+
+    private func countryTooltip(_ country: VisitedCountrySummary) -> String {
+        let airports = Int(truncating: NSNumber(value: country.airportCount))
+        let stamps = Int(truncating: NSNumber(value: country.stampCount))
+        let airportLabel = airports == 1 ? "1 airport" : "\(airports) airports"
+        let stampLabel = stamps == 1 ? "1 stamp" : "\(stamps) stamps"
+        return "\(country.flagEmoji) \(country.countryName) · \(airportLabel) · \(stampLabel)"
+    }
+}
+
+// MARK: - Flag Ribbon
+
+private struct FlagRibbonView: View {
+    let countries: [VisitedCountrySummary]
+    let selectedCode: String?
+    let onSelect: (String) -> Void
+
+    var body: some View {
+        ZStack {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(countries, id: \.countryCode) { country in
+                        Button {
+                            onSelect(country.countryCode)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Text(country.flagEmoji)
+                                Text(country.countryName)
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(Color(hex: "#1F2A44"))
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color(hex: "#FBF7EE"))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 999)
+                                    .stroke(
+                                        selectedCode == country.countryCode
+                                            ? Color(hex: "#C9A227")
+                                            : Color(hex: "#DDD3BE"),
+                                        lineWidth: selectedCode == country.countryCode ? 1.5 : 1
+                                    )
+                            )
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+
+            HStack {
+                LinearGradient(
+                    colors: [Color(hex: "#F5EFE4"), Color(hex: "#F5EFE4").opacity(0)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 22)
+                Spacer(minLength: 0)
+                LinearGradient(
+                    colors: [Color(hex: "#F5EFE4").opacity(0), Color(hex: "#F5EFE4")],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 22)
+            }
+            .allowsHitTesting(false)
+        }
+        .frame(height: 40)
+    }
+}
+
+// MARK: - World Progress
+
+private struct WorldProgressBar: View {
+    let fraction: CGFloat
+    let caption: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color(hex: "#E6DEC8"))
+                    Capsule()
+                        .fill(Color(hex: "#C9A227"))
+                        .frame(width: max(4, geo.size.width * fraction.clamped(to: 0...1)))
+                }
+            }
+            .frame(height: 5)
+
+            Text(caption)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color(hex: "#5A5346"))
+        }
+    }
+}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self {
+        min(max(self, range.lowerBound), range.upperBound)
     }
 }

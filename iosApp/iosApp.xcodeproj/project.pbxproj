@@ -20,6 +20,8 @@
 		A10000000000000000000023 /* PassportPageFlipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000033 /* PassportPageFlipView.swift */; };
 		A10000000000000000000024 /* IllustratedStampBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000034 /* IllustratedStampBadge.swift */; };
 		A10000000000000000000025 /* ThermalBoardingPassView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000035 /* ThermalBoardingPassView.swift */; };
+		A10000000000000000000027 /* RouteMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000037 /* RouteMapView.swift */; };
+		A10000000000000000000028 /* WalletPassStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000038 /* WalletPassStackView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -39,6 +41,8 @@
 		A10000000000000000000034 /* IllustratedStampBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IllustratedStampBadge.swift; sourceTree = "<group>"; };
 		A10000000000000000000035 /* ThermalBoardingPassView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalBoardingPassView.swift; sourceTree = "<group>"; };
 		A10000000000000000000036 /* CreateFlightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateFlightSheet.swift; sourceTree = "<group>"; };
+		A10000000000000000000037 /* RouteMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapView.swift; sourceTree = "<group>"; };
+		A10000000000000000000038 /* WalletPassStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletPassStackView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -76,6 +80,8 @@
 				A10000000000000000000033 /* PassportPageFlipView.swift */,
 				A10000000000000000000034 /* IllustratedStampBadge.swift */,
 				A10000000000000000000035 /* ThermalBoardingPassView.swift */,
+				A10000000000000000000037 /* RouteMapView.swift */,
+				A10000000000000000000038 /* WalletPassStackView.swift */,
 				A10000000000000000000017 /* Assets.xcassets */,
 				A10000000000000000000018 /* Info.plist */,
 			);
@@ -194,6 +200,8 @@
 				A10000000000000000000023 /* PassportPageFlipView.swift in Sources */,
 				A10000000000000000000024 /* IllustratedStampBadge.swift in Sources */,
 				A10000000000000000000025 /* ThermalBoardingPassView.swift in Sources */,
+				A10000000000000000000027 /* RouteMapView.swift in Sources */,
+				A10000000000000000000028 /* WalletPassStackView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

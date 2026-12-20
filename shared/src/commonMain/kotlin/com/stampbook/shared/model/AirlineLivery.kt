@@ -50,13 +50,13 @@ private val AIRLINE_LIVERIES = listOf(
         stripeColors = listOf("#C9A227"),
     ),
 
-    // Vietnam Airlines - Teal/Gold lotus
+    // Vietnam Airlines - Lotus teal / gold
     "VN" to AirlineLiveryPalette(
-        primaryHex = "#006A70",
-        secondaryHex = "#C5A572",
+        primaryHex = "#00687F",
+        secondaryHex = "#C9A227",
         textHex = "#FFFFFF",
         hasStripe = true,
-        stripeColors = listOf("#C5A572"),
+        stripeColors = listOf("#C9A227"),
     ),
 
     // All Nippon Airways (ANA) - Deep Blue
@@ -68,9 +68,9 @@ private val AIRLINE_LIVERIES = listOf(
         stripeColors = emptyList(),
     ),
 
-    // Japan Airlines - Red/White
+    // Japan Airlines - Crimson
     "JL" to AirlineLiveryPalette(
-        primaryHex = "#C8102E",
+        primaryHex = "#B81D24",
         secondaryHex = "#FFFFFF",
         textHex = "#FFFFFF",
         hasStripe = false,
@@ -113,10 +113,10 @@ private val AIRLINE_LIVERIES = listOf(
         stripeColors = listOf("#FFCF01"),
     ),
 
-    // Korean Air - Sky Blue/White
+    // Korean Air - Sky blue
     "KE" to AirlineLiveryPalette(
-        primaryHex = "#00256C",
-        secondaryHex = "#7BAFD4",
+        primaryHex = "#0098D4",
+        secondaryHex = "#FFFFFF",
         textHex = "#FFFFFF",
         hasStripe = false,
         stripeColors = emptyList(),

@@ -75,6 +75,58 @@ final class StampbookStore: ObservableObject {
         sdk.cityForAirport(iata: iata)
     }
 
+    // MARK: - Phase 2 travel stats
+
+    func passportCountrySummaries() -> [VisitedCountrySummary] {
+        sdk.passportCountrySummaries(stamps: stamps)
+    }
+
+    func passportProgressCaption() -> String {
+        sdk.passportProgressCaption(stamps: stamps)
+    }
+
+    func passportProgressFraction() -> Float {
+        sdk.passportProgressFraction(stamps: stamps)
+    }
+
+    func ticketStats(yearFilter: String?) -> TicketYearStats {
+        sdk.ticketStatsForYear(tickets: tickets, yearFilter: yearFilter)
+    }
+
+    func filteredTickets(yearFilter: String?) -> [FlightTicket] {
+        sdk.filterTicketsByYear(tickets: tickets, yearFilter: yearFilter)
+    }
+
+    func availableFlightYears() -> [Int] {
+        sdk.availableFlightYears(tickets: tickets).map { year in
+            Int(truncating: year as NSNumber)
+        }
+    }
+
+    func ticketTravelInfo(for ticket: FlightTicket) -> TicketTravelInfo {
+        sdk.ticketTravelInfo(ticket: ticket, stamps: stamps)
+    }
+
+    func stampedBadgeLabel(for ticket: FlightTicket) -> String {
+        sdk.stampedBadgeLabel(page: sdk.stampedPageForTicket(ticketId: ticket.id, stamps: stamps))
+    }
+
+    func flightDistanceKm(origin: String, destination: String) -> Int {
+        Int(truncating: sdk.flightDistanceKm(originIata: origin, destinationIata: destination) as NSNumber)
+    }
+
+    func formatKm(_ km: Int) -> String {
+        sdk.formatKm(km: Int32(km))
+    }
+
+    func routePillLabel(origin: String, destination: String, km: Int) -> String {
+        sdk.routePillLabel(originIata: origin, destinationIata: destination, km: Int32(km))
+    }
+
+    func kpiStripLabel(for stats: TicketYearStats) -> String {
+        sdk.kpiStripLabel(stats: stats)
+    }
+
     func allNationalities() -> [NationalityEntry] {
         sdk.allNationalities()
     }
