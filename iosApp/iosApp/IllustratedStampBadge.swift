@@ -39,8 +39,6 @@ struct IllustratedStampBadge: View {
             octagonStamp
         case .schengenRect:
             schengenStamp
-        default:
-            roundedRectStamp
         }
     }
 
@@ -241,22 +239,7 @@ struct IllustratedStampBadge: View {
             VStack(spacing: 2) {
                 // EU 12-star ring with country code
                 if template.showEuStars {
-                    ZStack {
-                        // 12 stars in a circle
-                        ForEach(0..<12, id: \.self) { i in
-                            Image(systemName: "star.fill")
-                                .font(.system(size: 4))
-                                .foregroundStyle(primaryInk)
-                                .offset(x: cos(Double(i) * .pi / 6 - .pi / 2) * 14,
-                                       y: sin(Double(i) * .pi / 6 - .pi / 2) * 14)
-                        }
-
-                        // Country code in center
-                        Text(stamp.countryCode)
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(primaryInk)
-                    }
-                    .frame(width: 36, height: 36)
+                    EUStarsRing(countryCode: stamp.countryCode, inkColor: primaryInk)
                 }
 
                 // Landmark
@@ -535,5 +518,36 @@ private struct GlobeIcon: View {
     var body: some View {
         Image(systemName: "globe")
             .foregroundStyle(color)
+    }
+}
+
+// MARK: - EU Stars Ring
+
+private struct EUStarsRing: View {
+    let countryCode: String
+    let inkColor: Color
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<12, id: \.self) { i in
+                Image(systemName: "star.fill")
+                    .font(.system(size: 4))
+                    .foregroundStyle(inkColor)
+                    .offset(starOffset(index: i))
+            }
+
+            Text(countryCode)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(inkColor)
+        }
+        .frame(width: 36, height: 36)
+    }
+
+    private func starOffset(index: Int) -> CGSize {
+        let radius: CGFloat = 14
+        let angle: CGFloat = CGFloat(index) * .pi / 6 - .pi / 2
+        let x: CGFloat = cos(angle) * radius
+        let y: CGFloat = sin(angle) * radius
+        return CGSize(width: x, height: y)
     }
 }

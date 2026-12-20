@@ -186,34 +186,49 @@ private struct ChrysanthemumSeal: View {
     var body: some View {
         GeometryReader { geo in
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let radius = min(geo.size.width, geo.size.height) / 2
+            let radius: CGFloat = min(geo.size.width, geo.size.height) / 2
 
-            Path { path in
-                for i in 0..<16 {
-                    let angle = Double(i) * .pi / 8
-                    let outerRadius = radius
-                    let innerRadius = radius * 0.5
-
-                    let outerPoint = CGPoint(
-                        x: center.x + cos(angle) * outerRadius,
-                        y: center.y + sin(angle) * outerRadius
-                    )
-                    let innerPoint = CGPoint(
-                        x: center.x + cos(angle + .pi / 16) * innerRadius,
-                        y: center.y + sin(angle + .pi / 16) * innerRadius
-                    )
-
-                    if i == 0 {
-                        path.move(to: outerPoint)
-                    } else {
-                        path.addLine(to: outerPoint)
-                    }
-                    path.addLine(to: innerPoint)
-                }
-                path.closeSubpath()
-            }
-            .fill(color)
+            chrysanthemumPath(center: center, radius: radius)
+                .fill(color)
         }
+    }
+
+    private func chrysanthemumPath(center: CGPoint, radius: CGFloat) -> Path {
+        let outerRadius: CGFloat = radius
+        let innerRadius: CGFloat = radius * 0.5
+
+        return Path { path in
+            for i in 0..<16 {
+                let outerPoint = chrysanthemumPoint(
+                    center: center,
+                    radius: outerRadius,
+                    petalIndex: i,
+                    isInner: false
+                )
+                let innerPoint = chrysanthemumPoint(
+                    center: center,
+                    radius: innerRadius,
+                    petalIndex: i,
+                    isInner: true
+                )
+
+                if i == 0 {
+                    path.move(to: outerPoint)
+                } else {
+                    path.addLine(to: outerPoint)
+                }
+                path.addLine(to: innerPoint)
+            }
+            path.closeSubpath()
+        }
+    }
+
+    private func chrysanthemumPoint(center: CGPoint, radius: CGFloat, petalIndex: Int, isInner: Bool) -> CGPoint {
+        let baseAngle: CGFloat = CGFloat(petalIndex) * .pi / 8
+        let angle: CGFloat = isInner ? baseAngle + .pi / 16 : baseAngle
+        let x: CGFloat = center.x + cos(angle) * radius
+        let y: CGFloat = center.y + sin(angle) * radius
+        return CGPoint(x: x, y: y)
     }
 }
 
@@ -238,25 +253,33 @@ private struct VietnamEmblem: View {
     var body: some View {
         GeometryReader { geo in
             let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let radius = min(geo.size.width, geo.size.height) / 2
+            let radius: CGFloat = min(geo.size.width, geo.size.height) / 2
 
-            // Five-pointed star
-            Path { path in
-                for i in 0..<5 {
-                    let angle = Double(i) * 2 * .pi / 5 - .pi / 2
-                    let point = CGPoint(
-                        x: center.x + cos(angle) * radius,
-                        y: center.y + sin(angle) * radius
-                    )
-                    if i == 0 {
-                        path.move(to: point)
-                    } else {
-                        path.addLine(to: point)
-                    }
+            fivePointedStarPath(center: center, radius: radius)
+                .fill(color)
+        }
+    }
+
+    private func fivePointedStarPath(center: CGPoint, radius: CGFloat) -> Path {
+        let points = starPoints(center: center, radius: radius, pointCount: 5)
+        return Path { path in
+            for (index, point) in points.enumerated() {
+                if index == 0 {
+                    path.move(to: point)
+                } else {
+                    path.addLine(to: point)
                 }
-                path.closeSubpath()
             }
-            .fill(color)
+            path.closeSubpath()
+        }
+    }
+
+    private func starPoints(center: CGPoint, radius: CGFloat, pointCount: Int) -> [CGPoint] {
+        (0..<pointCount).map { i in
+            let angle: CGFloat = CGFloat(i) * 2 * .pi / CGFloat(pointCount) - .pi / 2
+            let x: CGFloat = center.x + cos(angle) * radius
+            let y: CGFloat = center.y + sin(angle) * radius
+            return CGPoint(x: x, y: y)
         }
     }
 }
