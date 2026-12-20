@@ -5,17 +5,25 @@ import com.stampbook.shared.data.SqlDelightStampbookRepository
 import com.stampbook.shared.data.StampbookRepository
 import com.stampbook.shared.data.createStampbookDatabase
 import com.stampbook.shared.directory.AirportDirectory
+import com.stampbook.shared.directory.NationalityCatalog
 import com.stampbook.shared.domain.Ids
 import com.stampbook.shared.domain.ImportBoardingPassUseCase
 import com.stampbook.shared.domain.ImportOutcome
 import com.stampbook.shared.domain.SystemEpochClock
 import com.stampbook.shared.model.Airline
+import com.stampbook.shared.model.AirlineLiveryCatalog
+import com.stampbook.shared.model.AirlineLiveryPalette
 import com.stampbook.shared.model.Airport
 import com.stampbook.shared.model.FlightTicket
 import com.stampbook.shared.model.ManualFlightInput
+import com.stampbook.shared.model.NationalityEntry
 import com.stampbook.shared.model.Passport
+import com.stampbook.shared.model.PassportCoverPalette
+import com.stampbook.shared.model.PassportCoverVariant
 import com.stampbook.shared.model.PassportStamp
+import com.stampbook.shared.model.ResolvedStampStyle
 import com.stampbook.shared.model.SampleBoardingPass
+import com.stampbook.shared.model.StampTemplateCatalog
 import com.stampbook.shared.model.TicketSource
 import com.stampbook.shared.model.Trip
 import com.stampbook.shared.sample.SampleBoardingPasses
@@ -41,6 +49,53 @@ class StampbookSdk(
     fun airline(iata: String): Airline = AirportDirectory.airlineOrFallback(iata)
     fun searchAirports(query: String): List<Airport> = AirportDirectory.searchAirports(query)
 
+    // === Nationality & Passport Cover Theming ===
+
+    fun allNationalities(): List<NationalityEntry> = NationalityCatalog.allNationalities()
+    fun nationality(iso2: String): NationalityEntry? = NationalityCatalog.nationality(iso2)
+    fun searchNationalities(query: String): List<NationalityEntry> = NationalityCatalog.searchNationalities(query)
+
+    fun coverPaletteFor(nationalityCode: String, variant: PassportCoverVariant? = null): PassportCoverPalette {
+        val entry = NationalityCatalog.nationality(nationalityCode) ?: return PassportCoverPalette.NAVY_DEFAULT
+        return NationalityCatalog.coverPaletteFor(entry, variant)
+    }
+
+    /** Returns true if this user needs to complete onboarding (no nationality set). */
+    suspend fun needsOnboarding(): Boolean {
+        val passport = repository.getPassport() ?: return true
+        return passport.nationalityCode.isNullOrBlank()
+    }
+
+    /** Updates the passport with nationality, holder name, and cover variant. */
+    suspend fun updatePassportNationality(
+        nationalityCode: String,
+        holderName: String,
+        coverVariant: PassportCoverVariant = PassportCoverVariant.STANDARD,
+    ) {
+        val passport = repository.getPassport() ?: return
+        repository.updatePassportNationality(
+            passportId = passport.id,
+            nationalityCode = nationalityCode,
+            holderName = holderName,
+            coverVariant = coverVariant.name,
+        )
+    }
+
+    // === Airline Livery & Stamp Templates ===
+
+    fun airlineLivery(airlineCode: String): AirlineLiveryPalette =
+        AirlineLiveryCatalog.liveryFor(airlineCode)
+
+    fun resolveStampStyle(stamp: PassportStamp): ResolvedStampStyle =
+        StampTemplateCatalog.resolveStamp(
+            countryCode = stamp.countryCode,
+            countryName = stamp.countryName,
+            airportIata = stamp.airportIata,
+            stampType = stamp.stampType,
+            dateIso = stamp.stampDateIso,
+            rotationDeg = stamp.rotationDeg,
+        )
+
     suspend fun bootstrap(displayName: String = "Traveler", homeAirportIata: String = "SIN") {
         if (repository.getPassport() != null) return
         repository.upsertPassport(
@@ -50,6 +105,9 @@ class StampbookSdk(
                 coverTheme = "navy",
                 homeAirportIata = homeAirportIata,
                 createdAtEpochMs = SystemEpochClock.nowMs(),
+                nationalityCode = null,
+                holderName = null,
+                coverVariant = null,
             ),
         )
     }

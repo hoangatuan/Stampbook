@@ -14,6 +14,11 @@
 		A10000000000000000000005 /* ScanPassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015 /* ScanPassSheet.swift */; };
 		A10000000000000000000006 /* StampbookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* StampbookStore.swift */; };
 		A10000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* Assets.xcassets */; };
+		A10000000000000000000021 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031 /* OnboardingView.swift */; };
+		A10000000000000000000022 /* AuthenticPassportCoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* AuthenticPassportCoverView.swift */; };
+		A10000000000000000000023 /* PassportPageFlipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000033 /* PassportPageFlipView.swift */; };
+		A10000000000000000000024 /* IllustratedStampBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000034 /* IllustratedStampBadge.swift */; };
+		A10000000000000000000025 /* ThermalBoardingPassView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000035 /* ThermalBoardingPassView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +32,11 @@
 		A10000000000000000000017 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A10000000000000000000018 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A10000000000000000000019 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Config.xcconfig; path = Configuration/Config.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000031 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		A10000000000000000000032 /* AuthenticPassportCoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticPassportCoverView.swift; sourceTree = "<group>"; };
+		A10000000000000000000033 /* PassportPageFlipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassportPageFlipView.swift; sourceTree = "<group>"; };
+		A10000000000000000000034 /* IllustratedStampBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IllustratedStampBadge.swift; sourceTree = "<group>"; };
+		A10000000000000000000035 /* ThermalBoardingPassView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalBoardingPassView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -44,12 +54,12 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000019 /* Config.xcconfig */,
-				A10000000000000000000031 /* iosApp */,
-				A10000000000000000000032 /* Products */,
+				A10000000000000000000091 /* iosApp */,
+				A10000000000000000000092 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		A10000000000000000000031 /* iosApp */ = {
+		A10000000000000000000091 /* iosApp */ = {
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000011 /* StampbookApp.swift */,
@@ -58,13 +68,18 @@
 				A10000000000000000000014 /* TicketBoxView.swift */,
 				A10000000000000000000015 /* ScanPassSheet.swift */,
 				A10000000000000000000016 /* StampbookStore.swift */,
+				A10000000000000000000031 /* OnboardingView.swift */,
+				A10000000000000000000032 /* AuthenticPassportCoverView.swift */,
+				A10000000000000000000033 /* PassportPageFlipView.swift */,
+				A10000000000000000000034 /* IllustratedStampBadge.swift */,
+				A10000000000000000000035 /* ThermalBoardingPassView.swift */,
 				A10000000000000000000017 /* Assets.xcassets */,
 				A10000000000000000000018 /* Info.plist */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
 		};
-		A10000000000000000000032 /* Products */ = {
+		A10000000000000000000092 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000010 /* Stampbook.app */,
@@ -117,7 +132,7 @@
 				Base,
 			);
 			mainGroup = A10000000000000000000030 /* Root */;
-			productRefGroup = A10000000000000000000032 /* Products */;
+			productRefGroup = A10000000000000000000092 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -170,6 +185,11 @@
 				A10000000000000000000004 /* TicketBoxView.swift in Sources */,
 				A10000000000000000000005 /* ScanPassSheet.swift in Sources */,
 				A10000000000000000000006 /* StampbookStore.swift in Sources */,
+				A10000000000000000000021 /* OnboardingView.swift in Sources */,
+				A10000000000000000000022 /* AuthenticPassportCoverView.swift in Sources */,
+				A10000000000000000000023 /* PassportPageFlipView.swift in Sources */,
+				A10000000000000000000024 /* IllustratedStampBadge.swift in Sources */,
+				A10000000000000000000025 /* ThermalBoardingPassView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

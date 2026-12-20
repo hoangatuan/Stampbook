@@ -25,6 +25,12 @@ data class Passport(
     val coverTheme: String,
     val homeAirportIata: String?,
     val createdAtEpochMs: Long,
+    /** V2: ISO-2 nationality code (e.g., "VN", "SG", "JP"). */
+    val nationalityCode: String?,
+    /** V2: Holder's name as displayed on passport cover. */
+    val holderName: String?,
+    /** V2: Cover variant for multi-variant countries (e.g., "VIETNAM_NAVY"). */
+    val coverVariant: String?,
 )
 
 data class FlightTicket(

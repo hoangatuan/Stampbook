@@ -43,10 +43,19 @@ fun StampbookApp(sdk: StampbookSdk) {
     val tickets by viewModel.tickets.collectAsStateWithLifecycle()
     val stamps by viewModel.stamps.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val needsOnboarding by viewModel.needsOnboarding.collectAsStateWithLifecycle()
 
     var tab by remember { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
+    var showOnboarding by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+
+    // Check if onboarding is needed
+    LaunchedEffect(needsOnboarding, passport) {
+        if (needsOnboarding && passport != null) {
+            showOnboarding = true
+        }
+    }
 
     LaunchedEffect(message) {
         val text = message ?: return@LaunchedEffect
@@ -62,60 +71,70 @@ fun StampbookApp(sdk: StampbookSdk) {
             surface = Color(0xFFFFFBF4),
         ),
     ) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
-            floatingActionButton = {
-                FloatingActionButton(
-                    onClick = { showAdd = true },
-                    containerColor = Gold,
-                    contentColor = Navy,
+        if (showOnboarding) {
+            OnboardingScreen(
+                sdk = sdk,
+                onComplete = {
+                    showOnboarding = false
+                    viewModel.completeOnboarding()
+                },
+            )
+        } else {
+            Scaffold(
+                snackbarHost = { SnackbarHost(snackbar) },
+                floatingActionButton = {
+                    FloatingActionButton(
+                        onClick = { showAdd = true },
+                        containerColor = Gold,
+                        contentColor = Navy,
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add boarding pass")
+                    }
+                },
+                bottomBar = {
+                    NavigationBar(containerColor = Navy) {
+                        NavigationBarItem(
+                            selected = tab == 0,
+                            onClick = { tab = 0 },
+                            icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
+                            label = { Text("Passport") },
+                        )
+                        NavigationBarItem(
+                            selected = tab == 1,
+                            onClick = { tab = 1 },
+                            icon = { Icon(Icons.AutoMirrored.Outlined.AirplaneTicket, contentDescription = null) },
+                            label = { Text("Tickets") },
+                        )
+                    }
+                },
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add boarding pass")
-                }
-            },
-            bottomBar = {
-                NavigationBar(containerColor = Navy) {
-                    NavigationBarItem(
-                        selected = tab == 0,
-                        onClick = { tab = 0 },
-                        icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
-                        label = { Text("Passport") },
-                    )
-                    NavigationBarItem(
-                        selected = tab == 1,
-                        onClick = { tab = 1 },
-                        icon = { Icon(Icons.AutoMirrored.Outlined.AirplaneTicket, contentDescription = null) },
-                        label = { Text("Tickets") },
-                    )
-                }
-            },
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                if (tab == 0) {
-                    PassportScreen(passport = passport, stamps = stamps)
-                } else {
-                    TicketBoxScreen(tickets = tickets, stamps = stamps, sdk = sdk)
+                    if (tab == 0) {
+                        PassportScreen(passport = passport, stamps = stamps, sdk = sdk)
+                    } else {
+                        TicketBoxScreen(tickets = tickets, stamps = stamps, sdk = sdk)
+                    }
                 }
             }
-        }
 
-        if (showAdd) {
-            ScanPassSheet(
-                samples = viewModel.samples,
-                onImportSample = { id ->
-                    viewModel.importSample(id)
-                    showAdd = false
-                },
-                onImportRaw = { raw ->
-                    viewModel.importRaw(raw)
-                    showAdd = false
-                },
-                onDismiss = { showAdd = false },
-            )
+            if (showAdd) {
+                ScanPassSheet(
+                    samples = viewModel.samples,
+                    onImportSample = { id ->
+                        viewModel.importSample(id)
+                        showAdd = false
+                    },
+                    onImportRaw = { raw ->
+                        viewModel.importRaw(raw)
+                        showAdd = false
+                    },
+                    onDismiss = { showAdd = false },
+                )
+            }
         }
     }
 }

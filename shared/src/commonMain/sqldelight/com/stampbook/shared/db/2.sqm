@@ -1,0 +1,13 @@
+-- Migration v1 → v2: Add nationality support for passport cover theming.
+-- Adds nationality_code (ISO-2), holder_name, and cover_variant to passport table.
+
+ALTER TABLE passport ADD COLUMN nationality_code TEXT;
+ALTER TABLE passport ADD COLUMN holder_name TEXT;
+ALTER TABLE passport ADD COLUMN cover_variant TEXT;
+
+-- Set defaults for existing rows: use display_name as holder_name, default to SG (Singapore).
+UPDATE passport SET
+    nationality_code = 'SG',
+    holder_name = display_name,
+    cover_variant = 'STANDARD'
+WHERE nationality_code IS NULL;

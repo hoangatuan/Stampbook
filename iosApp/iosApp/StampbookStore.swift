@@ -9,6 +9,7 @@ final class StampbookStore: ObservableObject {
     @Published var tickets: [FlightTicket] = []
     @Published var stamps: [PassportStamp] = []
     @Published var message: String?
+    @Published var needsOnboarding: Bool = true
 
     let sdk: StampbookSdk
     let samples: [SampleBoardingPass]
@@ -21,10 +22,40 @@ final class StampbookStore: ObservableObject {
 
     func start() async {
         try? await sdk.bootstrap(displayName: "Traveler", homeAirportIata: "SIN")
+        needsOnboarding = try! await sdk.needsOnboarding()
         async let passportWatch: Void = watchPassport()
         async let ticketWatch: Void = watchTickets()
         async let stampWatch: Void = watchStamps()
         _ = await (passportWatch, ticketWatch, stampWatch)
+    }
+
+    func updateNationality(nationalityCode: String, holderName: String, coverVariant: PassportCoverVariant) async {
+        do {
+            try await sdk.updatePassportNationality(
+                nationalityCode: nationalityCode,
+                holderName: holderName,
+                coverVariant: coverVariant
+            )
+            needsOnboarding = false
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    func nationality(iso2: String) -> NationalityEntry? {
+        sdk.nationality(iso2: iso2)
+    }
+
+    func coverPalette(for nationalityCode: String, variant: PassportCoverVariant? = nil) -> PassportCoverPalette {
+        sdk.coverPaletteFor(nationalityCode: nationalityCode, variant: variant)
+    }
+
+    func airlineLivery(for airlineCode: String) -> AirlineLiveryPalette {
+        sdk.airlineLivery(airlineCode: airlineCode)
+    }
+
+    func resolveStampStyle(stamp: PassportStamp) -> ResolvedStampStyle {
+        sdk.resolveStampStyle(stamp: stamp)
     }
 
     func importSample(_ id: String) async {

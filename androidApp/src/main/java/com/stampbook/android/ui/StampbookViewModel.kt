@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class StampbookViewModel(
-    private val sdk: StampbookSdk,
+    val sdk: StampbookSdk,
 ) : ViewModel() {
     val passport: StateFlow<Passport?> = sdk.observePassport()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -33,8 +33,18 @@ class StampbookViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _needsOnboarding = MutableStateFlow(true)
+    val needsOnboarding: StateFlow<Boolean> = _needsOnboarding.asStateFlow()
+
     init {
-        viewModelScope.launch { sdk.bootstrap() }
+        viewModelScope.launch {
+            sdk.bootstrap()
+            _needsOnboarding.value = sdk.needsOnboarding()
+        }
+    }
+
+    fun completeOnboarding() {
+        _needsOnboarding.value = false
     }
 
     fun importSample(sampleId: String) {

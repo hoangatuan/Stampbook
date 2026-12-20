@@ -20,6 +20,12 @@ interface StampbookRepository {
 
     suspend fun getPassport(): Passport?
     suspend fun upsertPassport(passport: Passport)
+    suspend fun updatePassportNationality(
+        passportId: String,
+        nationalityCode: String,
+        holderName: String,
+        coverVariant: String,
+    )
 
     suspend fun getTicket(id: String): FlightTicket?
     suspend fun findTicketByFlight(

@@ -1,13 +1,17 @@
--- Stampbook local schema (version 1).
+-- Stampbook local schema (version 2).
 -- Future columns belong in numbered .sqm migration files, not in a rewrite of this file.
--- Example: src/commonMain/sqldelight/com/stampbook/shared/db/1.sqm upgrades v1 → v2.
+-- Migration files: 2.sqm added nationality_code, holder_name, cover_variant.
 
 CREATE TABLE passport (
     id TEXT NOT NULL PRIMARY KEY,
     display_name TEXT NOT NULL,
     cover_theme TEXT NOT NULL,
     home_airport_iata TEXT,
-    created_at_epoch_ms INTEGER NOT NULL
+    created_at_epoch_ms INTEGER NOT NULL,
+    -- V2: Nationality-matched passport cover fields.
+    nationality_code TEXT,
+    holder_name TEXT,
+    cover_variant TEXT
 );
 
 CREATE TABLE trip (
@@ -91,8 +95,11 @@ selectPassport:
 SELECT * FROM passport LIMIT 1;
 
 upsertPassport:
-INSERT OR REPLACE INTO passport(id, display_name, cover_theme, home_airport_iata, created_at_epoch_ms)
-VALUES (?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO passport(id, display_name, cover_theme, home_airport_iata, created_at_epoch_ms, nationality_code, holder_name, cover_variant)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+updatePassportNationality:
+UPDATE passport SET nationality_code = ?, holder_name = ?, cover_variant = ? WHERE id = ?;
 
 selectAllTickets:
 SELECT * FROM flight_ticket

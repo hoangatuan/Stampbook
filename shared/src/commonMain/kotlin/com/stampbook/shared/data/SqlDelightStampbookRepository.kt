@@ -62,6 +62,25 @@ class SqlDelightStampbookRepository(
                 cover_theme = passport.coverTheme,
                 home_airport_iata = passport.homeAirportIata,
                 created_at_epoch_ms = passport.createdAtEpochMs,
+                nationality_code = passport.nationalityCode,
+                holder_name = passport.holderName,
+                cover_variant = passport.coverVariant,
+            )
+        }
+    }
+
+    override suspend fun updatePassportNationality(
+        passportId: String,
+        nationalityCode: String,
+        holderName: String,
+        coverVariant: String,
+    ) {
+        withContext(Dispatchers.Default) {
+            queries.updatePassportNationality(
+                nationality_code = nationalityCode,
+                holder_name = holderName,
+                cover_variant = coverVariant,
+                id = passportId,
             )
         }
     }
@@ -220,6 +239,9 @@ private fun PassportRow.toDomain() = Passport(
     coverTheme = cover_theme,
     homeAirportIata = home_airport_iata,
     createdAtEpochMs = created_at_epoch_ms,
+    nationalityCode = nationality_code,
+    holderName = holder_name,
+    coverVariant = cover_variant,
 )
 
 private fun Flight_ticket.toDomain() = FlightTicket(

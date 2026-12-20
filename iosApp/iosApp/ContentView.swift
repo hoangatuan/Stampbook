@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var store: StampbookStore
     @State private var showAdd = false
+    @State private var showOnboarding = false
 
     var body: some View {
         TabView {
@@ -27,6 +28,19 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showAdd) {
             ScanPassSheet()
+        }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView()
+                .environmentObject(store)
+        }
+        .onAppear {
+            // Show onboarding if needed after a brief delay to allow state to load
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                showOnboarding = store.needsOnboarding
+            }
+        }
+        .onChange(of: store.needsOnboarding) { _, newValue in
+            showOnboarding = newValue
         }
         .alert("Stampbook", isPresented: Binding(
             get: { store.message != nil },

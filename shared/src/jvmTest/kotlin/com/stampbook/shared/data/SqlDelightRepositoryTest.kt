@@ -33,6 +33,9 @@ class SqlDelightRepositoryTest {
             coverTheme = "navy",
             homeAirportIata = "SIN",
             createdAtEpochMs = 10L,
+            nationalityCode = "SG",
+            holderName = "Ada Lovelace",
+            coverVariant = "STANDARD",
         )
         repository.upsertPassport(passport)
         assertEquals(passport, repository.getPassport())
