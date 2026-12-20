@@ -12,40 +12,24 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                Group {
-                    switch selectedTab {
-                    case 0:
-                        PassportView()
-                    default:
-                        TicketBoxView()
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // 58pt FAB + 28pt clearance so + never covers page footer / biometric chip
-                .padding(.bottom, isStampPlacementMode ? 0 : 86)
-
-                if !isStampPlacementMode {
-                    Button {
-                        showAdd = true
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.title.weight(.semibold))
-                            .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
-                            .frame(width: 58, height: 58)
-                            .background(Color(red: 0.79, green: 0.64, blue: 0.15), in: Circle())
-                            .shadow(radius: 4, y: 2)
-                    }
-                    .padding(.bottom, 16)
-                    .accessibilityLabel("Add boarding pass")
+            Group {
+                switch selectedTab {
+                case 0:
+                    PassportView()
+                default:
+                    TicketBoxView()
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Stable clearance above tab bar — no FAB spacer that jumps layout
+            .padding(.bottom, isStampPlacementMode ? 0 : 14)
 
-            // Custom tab bar — fully removed in stamp placement (toolbar API does not hide it)
+            // Custom tab bar with inline + — fully removed in stamp placement
             if !isStampPlacementMode {
                 customTabBar
             }
         }
+        .background(Color(hex: "#F5EFE4").ignoresSafeArea())
         .sheet(isPresented: $showAdd) {
             CreateFlightSheet()
         }
@@ -79,10 +63,27 @@ struct ContentView: View {
     private var customTabBar: some View {
         HStack(spacing: 0) {
             tabButton(title: "Passport", systemImage: "book.closed", tag: 0)
+
+            // Gold + centered in the cream tab bar (lifted at most 6pt)
+            Button {
+                showAdd = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+                    .frame(width: 52, height: 52)
+                    .background(Color(red: 0.79, green: 0.64, blue: 0.15), in: Circle())
+                    .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+            }
+            .buttonStyle(.plain)
+            .offset(y: -6)
+            .accessibilityLabel("Add boarding pass")
+            .frame(maxWidth: .infinity)
+
             tabButton(title: "Tickets", systemImage: "airplane", tag: 1)
         }
-        .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
         .background(
             Color(hex: "#F9F5EC")
                 .ignoresSafeArea(edges: .bottom)

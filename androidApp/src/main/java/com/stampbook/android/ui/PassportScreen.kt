@@ -41,7 +41,7 @@ fun PassportScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFE7DCC4))
+            .background(Color(0xFFF5EFE4))
             .padding(if (inPlacement) 0.dp else 16.dp),
     ) {
         if (!inPlacement) {

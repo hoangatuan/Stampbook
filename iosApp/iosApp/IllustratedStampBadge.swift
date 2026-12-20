@@ -18,6 +18,7 @@ struct IllustratedStampBadge: View {
     private var primaryInk: Color { Color(hex: template.primaryInkHex) }
     private var secondaryInk: Color { Color(hex: template.secondaryInkHex) }
 
+
     var body: some View {
         stampShape
             .frame(minHeight: 100, maxHeight: 130)
@@ -72,6 +73,8 @@ struct IllustratedStampBadge: View {
                 Text(style.formattedDate)
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
 
                 if template.showAirplaneIcon {
                     Image(systemName: "airplane")
@@ -112,6 +115,8 @@ struct IllustratedStampBadge: View {
                         .font(.system(size: 8))
                     Text(style.formattedDate)
                         .font(.system(size: 9, design: .monospaced))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 .foregroundStyle(primaryInk)
 
@@ -172,6 +177,8 @@ struct IllustratedStampBadge: View {
                 Text(style.formattedDate)
                     .font(.system(size: 8, design: .monospaced))
                     .foregroundStyle(primaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
 
                 // Additional text
                 if let additional = template.additionalText {
@@ -216,6 +223,8 @@ struct IllustratedStampBadge: View {
                     Text(style.formattedDate)
                         .font(.system(size: 8, design: .monospaced))
                         .foregroundStyle(primaryInk)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
 
                     if let authority = template.authorityText {
                         Text(authority)
@@ -258,6 +267,8 @@ struct IllustratedStampBadge: View {
 
                     Text(style.formattedDate)
                         .font(.system(size: 8, design: .monospaced))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 .foregroundStyle(primaryInk)
             }

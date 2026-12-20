@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.LocationCity
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +30,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stampbook.shared.StampbookSdk
@@ -94,6 +97,31 @@ fun IllustratedStampBadge(
     }
 }
 
+
+@Composable
+private fun StampDateText(
+    date: String,
+    color: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = date,
+        color = color,
+        fontFamily = FontFamily.Monospace,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Clip,
+        textAlign = TextAlign.Center,
+        autoSize = TextAutoSize.StepBased(
+            minFontSize = fontSize * 0.75f,
+            maxFontSize = fontSize,
+        ),
+        modifier = modifier,
+    )
+}
+
+
 @Composable
 private fun OvalStamp(
     stamp: PassportStamp,
@@ -130,11 +158,10 @@ private fun OvalStamp(
             fontFamily = FontFamily.Monospace,
         )
 
-        Text(
-            text = style.formattedDate,
+        StampDateText(
+            date = style.formattedDate,
             color = primaryInk,
             fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
         )
 
         if (template.showAirplaneIcon) {
@@ -193,12 +220,11 @@ private fun RoundedRectStamp(
                 color = primaryInk,
                 fontSize = 8.sp,
             )
-            Text(
-                text = style.formattedDate,
-                color = primaryInk,
-                fontSize = 9.sp,
-                fontFamily = FontFamily.Monospace,
-            )
+            StampDateText(
+            date = style.formattedDate,
+            color = primaryInk,
+            fontSize = 9.sp,
+        )
         }
 
         template.authorityText?.let { authority ->
@@ -258,11 +284,10 @@ private fun SquareStamp(
             fontFamily = FontFamily.Monospace,
         )
 
-        Text(
-            text = style.formattedDate,
+        StampDateText(
+            date = style.formattedDate,
             color = primaryInk,
             fontSize = 8.sp,
-            fontFamily = FontFamily.Monospace,
         )
 
         template.additionalText?.let { additional ->
@@ -312,11 +337,10 @@ private fun OctagonStamp(
             fontFamily = FontFamily.Monospace,
         )
 
-        Text(
-            text = style.formattedDate,
+        StampDateText(
+            date = style.formattedDate,
             color = primaryInk,
             fontSize = 8.sp,
-            fontFamily = FontFamily.Monospace,
         )
 
         template.authorityText?.let { authority ->
@@ -387,12 +411,11 @@ private fun SchengenStamp(
 
             Spacer(Modifier.width(4.dp))
 
-            Text(
-                text = style.formattedDate,
-                color = primaryInk,
-                fontSize = 8.sp,
-                fontFamily = FontFamily.Monospace,
-            )
+            StampDateText(
+            date = style.formattedDate,
+            color = primaryInk,
+            fontSize = 8.sp,
+        )
         }
     }
 }

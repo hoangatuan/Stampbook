@@ -49,7 +49,7 @@ struct PassportView: View {
                     }
                 )
             }
-            .background(Color(red: 0.91, green: 0.86, blue: 0.77))
+            .background(Color(hex: "#F5EFE4"))
             .navigationTitle(store.pendingStampPlacement == nil ? "Passport" : "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(store.pendingStampPlacement == nil ? .visible : .hidden, for: .navigationBar)
