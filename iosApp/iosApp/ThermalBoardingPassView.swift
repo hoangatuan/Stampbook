@@ -122,15 +122,17 @@ struct ThermalBoardingPassView: View {
 
     private var airlineHeader: some View {
         HStack {
-            Text(ticket.airlineName)
+            Text(ticket.airlineName.isEmpty ? "Boarding Pass" : ticket.airlineName)
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(textColor)
 
             Spacer()
 
-            Text(ticket.flightNumber)
-                .font(.body.monospaced().weight(.medium))
-                .foregroundStyle(textColor)
+            if !ticket.flightNumber.isEmpty {
+                Text(ticket.flightNumber)
+                    .font(.body.monospaced().weight(.medium))
+                    .foregroundStyle(textColor)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -360,9 +362,11 @@ struct ThermalBoardingPassView: View {
 
             // Stub summary
             HStack {
-                Text("\(ticket.airlineCode) \(ticket.flightNumber)")
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                Text("•")
+                if !ticket.airlineCode.isEmpty || !ticket.flightNumber.isEmpty {
+                    Text(flightLabel)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    Text("•")
+                }
                 Text(ticket.seat ?? "—")
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                 Text("•")
@@ -382,8 +386,10 @@ struct ThermalBoardingPassView: View {
                 .rotationEffect(.degrees(90))
 
             VStack(spacing: 4) {
-                Text("\(ticket.airlineCode) \(ticket.flightNumber)")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                if !ticket.airlineCode.isEmpty || !ticket.flightNumber.isEmpty {
+                    Text(flightLabel)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                }
                 Text(ticket.seat ?? "—")
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                 Text("GATE \(ticket.gate ?? "—")")
@@ -392,6 +398,15 @@ struct ThermalBoardingPassView: View {
             .foregroundStyle(.secondary)
         }
         .padding(12)
+    }
+
+    private var flightLabel: String {
+        let code = ticket.airlineCode
+        let number = ticket.flightNumber
+        if code.isEmpty && number.isEmpty { return "" }
+        if code.isEmpty { return number }
+        if number.isEmpty { return code }
+        return "\(code) \(number)"
     }
 
     // MARK: - Helpers

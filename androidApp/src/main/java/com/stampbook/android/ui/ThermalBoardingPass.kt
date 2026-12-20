@@ -242,6 +242,7 @@ private fun HorizontalBoardingPass(
                 .offset(x = stubOffset.dp)
                 .alpha(stubAlpha),
         ) {
+            val flightLabel = buildFlightLabel(ticket.airlineCode, ticket.flightNumber)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -251,12 +252,14 @@ private fun HorizontalBoardingPass(
             ) {
                 BarcodeView(modifier = Modifier.size(60.dp, 40.dp))
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "${ticket.airlineCode} ${ticket.flightNumber}",
-                    fontSize = 10.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = Navy.copy(alpha = 0.6f),
-                )
+                if (flightLabel.isNotEmpty()) {
+                    Text(
+                        text = flightLabel,
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = Navy.copy(alpha = 0.6f),
+                    )
+                }
                 Text(
                     text = ticket.seat ?: "—",
                     fontSize = 12.sp,
@@ -285,16 +288,18 @@ private fun AirlineHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = ticket.airlineName,
+            text = ticket.airlineName.ifEmpty { "Boarding Pass" },
             color = textColor,
             fontWeight = FontWeight.SemiBold,
         )
 
-        Text(
-            text = ticket.flightNumber,
-            color = textColor,
-            fontFamily = FontFamily.Monospace,
-        )
+        if (ticket.flightNumber.isNotEmpty()) {
+            Text(
+                text = ticket.flightNumber,
+                color = textColor,
+                fontFamily = FontFamily.Monospace,
+            )
+        }
     }
 
     // Stripe accent
@@ -576,6 +581,8 @@ private fun VerticalPerforationLine() {
 
 @Composable
 private fun StubSection(ticket: FlightTicket) {
+    val flightLabel = buildFlightLabel(ticket.airlineCode, ticket.flightNumber)
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -595,16 +602,18 @@ private fun StubSection(ticket: FlightTicket) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "${ticket.airlineCode} ${ticket.flightNumber}",
-                fontSize = 11.sp,
-                fontFamily = FontFamily.Monospace,
-                color = Navy.copy(alpha = 0.6f),
-            )
-            Text(
-                text = " • ",
-                color = Navy.copy(alpha = 0.6f),
-            )
+            if (flightLabel.isNotEmpty()) {
+                Text(
+                    text = flightLabel,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = Navy.copy(alpha = 0.6f),
+                )
+                Text(
+                    text = " • ",
+                    color = Navy.copy(alpha = 0.6f),
+                )
+            }
             Text(
                 text = ticket.seat ?: "—",
                 fontSize = 11.sp,
@@ -623,6 +632,13 @@ private fun StubSection(ticket: FlightTicket) {
             )
         }
     }
+}
+
+private fun buildFlightLabel(airlineCode: String, flightNumber: String): String {
+    if (airlineCode.isEmpty() && flightNumber.isEmpty()) return ""
+    if (airlineCode.isEmpty()) return flightNumber
+    if (flightNumber.isEmpty()) return airlineCode
+    return "$airlineCode $flightNumber"
 }
 
 @Composable

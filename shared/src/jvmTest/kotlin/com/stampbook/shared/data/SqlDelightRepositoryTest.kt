@@ -12,6 +12,7 @@ import com.stampbook.shared.model.TicketSource
 import com.stampbook.shared.model.Trip
 import com.stampbook.shared.model.TripNote
 import com.stampbook.shared.model.TripPhotoRef
+import com.stampbook.shared.model.ManualFlightInput
 import com.stampbook.shared.sample.SampleBoardingPasses
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -132,6 +133,70 @@ class SqlDelightRepositoryTest {
         assertEquals(setOf(0, 1, 2, 3), stamps.map { it.slotIndex }.toSet())
         assertTrue(stamps.all { it.pageNumber == 1 })
         assertNotNull(sdk.repository.getPassport())
+    }
+
+    @Test
+    fun importManualWithOptionalAirlineAndFlightNumber() = runTest {
+        val sdk = createInMemoryStampbookSdk()
+        sdk.bootstrap()
+
+        // Import a flight with only From, To, Date (no airline or flight number)
+        val input = ManualFlightInput(
+            airlineCode = "",
+            flightNumber = "",
+            originIata = "SIN",
+            destinationIata = "NRT",
+            flightDateIso = "2026-03-15",
+            seat = null,
+            gate = null,
+            cabinClass = null,
+            passengerName = "Test Traveler",
+            pnr = null,
+        )
+        val outcome = sdk.importManual(input)
+        val collected = assertIs<ImportOutcome.Collected>(outcome)
+
+        assertEquals(1, collected.tickets.size)
+        val ticket = collected.tickets.single()
+        assertEquals("", ticket.airlineCode)
+        assertEquals("", ticket.airlineName)
+        assertEquals("", ticket.flightNumber)
+        assertEquals("SIN", ticket.originIata)
+        assertEquals("NRT", ticket.destinationIata)
+        assertEquals("2026-03-15", ticket.flightDateIso)
+
+        assertEquals(1, collected.stamps.size)
+        val stamp = collected.stamps.single()
+        assertEquals("JP", stamp.countryCode)
+        assertEquals("NRT", stamp.airportIata)
+    }
+
+    @Test
+    fun importManualWithAirlineButNoFlightNumber() = runTest {
+        val sdk = createInMemoryStampbookSdk()
+        sdk.bootstrap()
+
+        val input = ManualFlightInput(
+            airlineCode = "SQ",
+            flightNumber = "",
+            originIata = "SIN",
+            destinationIata = "HND",
+            flightDateIso = "2026-04-01",
+            seat = "1A",
+            gate = "C12",
+            cabinClass = "J",
+            passengerName = "Business Traveler",
+            pnr = null,
+        )
+        val outcome = sdk.importManual(input)
+        val collected = assertIs<ImportOutcome.Collected>(outcome)
+
+        val ticket = collected.tickets.single()
+        assertEquals("SQ", ticket.airlineCode)
+        assertEquals("Singapore Airlines", ticket.airlineName)
+        assertEquals("", ticket.flightNumber)
+        assertEquals("1A", ticket.seat)
+        assertEquals("C12", ticket.gate)
     }
 
     private fun freshRepository(): StampbookRepository {
