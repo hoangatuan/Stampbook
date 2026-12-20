@@ -441,7 +441,6 @@ private struct VietnamCoatOfArms: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let center = CGPoint(x: w / 2, y: h / 2)
 
             ZStack {
                 VietnamRiceWreath(color: color)
@@ -555,7 +554,7 @@ private struct FivePointedStar: View {
     }
 }
 
-private struct StarShape: Shape {
+struct StarShape: Shape {
     let points: Int
     let innerRatio: CGFloat
 
@@ -673,7 +672,7 @@ private struct SingaporeShield: View {
     }
 }
 
-private struct ShieldShape: Shape {
+struct ShieldShape: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             let w = rect.width
@@ -1000,7 +999,6 @@ private struct FranceRFEmblem: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
-            let h = geo.size.height
 
             ZStack {
                 FranceWreath(color: color)

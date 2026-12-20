@@ -125,7 +125,6 @@ final class StampbookStore: ObservableObject {
             case .collected(let collected):
                 // Set up pending stamp placement for the destination
                 if let stamp = collected.stamps.first {
-                    let airport = sdk.airport(iata: destinationIata)
                     pendingStampPlacement = PendingStampPlacement(
                         stampId: stamp.id,
                         countryCode: stamp.countryCode,

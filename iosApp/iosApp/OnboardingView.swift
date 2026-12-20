@@ -391,7 +391,6 @@ private struct MiniChrysanthemum: View {
 
     var body: some View {
         GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
             let radius = min(geo.size.width, geo.size.height) / 2
 
             ZStack {
