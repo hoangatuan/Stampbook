@@ -16,7 +16,12 @@ struct RouteMapView: View {
     private let goldBorder = Color(hex: "#C9A227").opacity(0.55)
 
     private var bounds: GeoBounds {
-        MapProjection.shared.boundsForRoutes(routes: routes)
+        // Kotlin default args do not bridge to Swift — pass padding/min span explicitly.
+        MapProjection.shared.boundsForRoutes(
+            routes: routes,
+            paddingFraction: 0.18,
+            minSpanDegrees: 28.0
+        )
     }
 
     var body: some View {
