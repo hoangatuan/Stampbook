@@ -1,0 +1,121 @@
+package com.stampbook.android.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.outlined.AirplaneTicket
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.stampbook.shared.StampbookSdk
+
+private val Navy = Color(0xFF1F2A44)
+private val Paper = Color(0xFFF6F0E4)
+private val Gold = Color(0xFFC9A227)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StampbookApp(sdk: StampbookSdk) {
+    val viewModel: StampbookViewModel = viewModel(factory = StampbookViewModel.factory(sdk))
+    val passport by viewModel.passport.collectAsStateWithLifecycle()
+    val tickets by viewModel.tickets.collectAsStateWithLifecycle()
+    val stamps by viewModel.stamps.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+
+    var tab by remember { mutableIntStateOf(0) }
+    var showAdd by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(message) {
+        val text = message ?: return@LaunchedEffect
+        snackbar.showSnackbar(text)
+        viewModel.clearMessage()
+    }
+
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Navy,
+            secondary = Gold,
+            background = Paper,
+            surface = Color(0xFFFFFBF4),
+        ),
+    ) {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = { showAdd = true },
+                    containerColor = Gold,
+                    contentColor = Navy,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add boarding pass")
+                }
+            },
+            bottomBar = {
+                NavigationBar(containerColor = Navy) {
+                    NavigationBarItem(
+                        selected = tab == 0,
+                        onClick = { tab = 0 },
+                        icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
+                        label = { Text("Passport") },
+                    )
+                    NavigationBarItem(
+                        selected = tab == 1,
+                        onClick = { tab = 1 },
+                        icon = { Icon(Icons.AutoMirrored.Outlined.AirplaneTicket, contentDescription = null) },
+                        label = { Text("Tickets") },
+                    )
+                }
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                if (tab == 0) {
+                    PassportScreen(passport = passport, stamps = stamps)
+                } else {
+                    TicketBoxScreen(tickets = tickets, stamps = stamps, sdk = sdk)
+                }
+            }
+        }
+
+        if (showAdd) {
+            ScanPassSheet(
+                samples = viewModel.samples,
+                onImportSample = { id ->
+                    viewModel.importSample(id)
+                    showAdd = false
+                },
+                onImportRaw = { raw ->
+                    viewModel.importRaw(raw)
+                    showAdd = false
+                },
+                onDismiss = { showAdd = false },
+            )
+        }
+    }
+}
