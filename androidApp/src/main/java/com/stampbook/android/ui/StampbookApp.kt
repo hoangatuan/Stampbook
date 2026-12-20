@@ -11,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -18,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +46,7 @@ fun StampbookApp(sdk: StampbookSdk) {
     val stamps by viewModel.stamps.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val needsOnboarding by viewModel.needsOnboarding.collectAsStateWithLifecycle()
+    val pendingStampPlacement by viewModel.pendingStampPlacement.collectAsStateWithLifecycle()
 
     var tab by remember { mutableIntStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
@@ -54,6 +57,13 @@ fun StampbookApp(sdk: StampbookSdk) {
     LaunchedEffect(needsOnboarding, passport) {
         if (needsOnboarding && passport != null) {
             showOnboarding = true
+        }
+    }
+
+    // Switch to Passport tab when stamp placement starts
+    LaunchedEffect(pendingStampPlacement) {
+        if (pendingStampPlacement != null) {
+            tab = 0
         }
     }
 
@@ -83,12 +93,15 @@ fun StampbookApp(sdk: StampbookSdk) {
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbar) },
                 floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = { showAdd = true },
-                        containerColor = Gold,
-                        contentColor = Navy,
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Add boarding pass")
+                    // Hide FAB when in stamp placement mode
+                    if (pendingStampPlacement == null) {
+                        FloatingActionButton(
+                            onClick = { showAdd = true },
+                            containerColor = Gold,
+                            contentColor = Navy,
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = "Add boarding pass")
+                        }
                     }
                 },
                 bottomBar = {
@@ -114,7 +127,16 @@ fun StampbookApp(sdk: StampbookSdk) {
                         .padding(padding),
                 ) {
                     if (tab == 0) {
-                        PassportScreen(passport = passport, stamps = stamps, sdk = sdk)
+                        PassportScreen(
+                            passport = passport,
+                            stamps = stamps,
+                            sdk = sdk,
+                            pendingStampPlacement = pendingStampPlacement,
+                            onStampPlaced = { stampId, posX, posY ->
+                                viewModel.placeStamp(stampId, posX, posY)
+                            },
+                            onCancelStampPlacement = { viewModel.cancelStampPlacement() },
+                        )
                     } else {
                         TicketBoxScreen(tickets = tickets, stamps = stamps, sdk = sdk)
                     }
@@ -122,18 +144,15 @@ fun StampbookApp(sdk: StampbookSdk) {
             }
 
             if (showAdd) {
-                ScanPassSheet(
-                    samples = viewModel.samples,
-                    onImportSample = { id ->
-                        viewModel.importSample(id)
-                        showAdd = false
-                    },
-                    onImportRaw = { raw ->
-                        viewModel.importRaw(raw)
-                        showAdd = false
-                    },
-                    onDismiss = { showAdd = false },
-                )
+                ModalBottomSheet(
+                    onDismissRequest = { showAdd = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                ) {
+                    CreateFlightScreen(
+                        viewModel = viewModel,
+                        onDismiss = { showAdd = false },
+                    )
+                }
             }
         }
     }

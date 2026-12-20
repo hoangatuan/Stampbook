@@ -84,21 +84,37 @@ struct AuthenticPassportCoverView: View {
         switch nationality.iso2 {
         case "CH":
             swissPassportLayout(width: width, height: height)
+        case "VN":
+            vietnamPassportLayout(width: width, height: height)
+        case "SG":
+            singaporePassportLayout(width: width, height: height)
+        case "JP":
+            japanPassportLayout(width: width, height: height)
+        case "US":
+            usPassportLayout(width: width, height: height)
+        case "FR":
+            francePassportLayout(width: width, height: height)
+        case "GB":
+            ukPassportLayout(width: width, height: height)
         default:
             standardPassportLayout(width: width, height: height)
         }
     }
 
-    // MARK: - Standard Layout
+    // MARK: - Standard Layout (Generic Countries)
 
     private func standardPassportLayout(width: CGFloat, height: CGFloat) -> some View {
         VStack(spacing: 0) {
             Spacer().frame(height: height * 0.08)
             headerText(width: width)
             Spacer().frame(height: height * 0.06)
-            emblemView(width: width, height: height)
+            GenericWreathEmblem(color: goldColor)
+                .frame(width: width * 0.4, height: width * 0.4)
             Spacer().frame(height: height * 0.06)
-            passportLabel(width: width)
+            Text("PASSPORT")
+                .font(.system(size: width * 0.065, weight: .bold, design: .serif))
+                .tracking(4)
+                .foregroundStyle(goldColor)
             Spacer()
             biometricChip(width: width, height: height)
         }
@@ -136,32 +152,168 @@ struct AuthenticPassportCoverView: View {
         }
     }
 
-    private func emblemView(width: CGFloat, height: CGFloat) -> some View {
-        EmblemView(
-            countryCode: nationality.iso2,
-            goldColor: goldColor,
-            size: min(width, height) * 0.35
-        )
-    }
-
-    private func passportLabel(width: CGFloat) -> some View {
-        Text("PASSPORT")
-            .font(.system(size: width * 0.065, weight: .bold, design: .serif))
-            .tracking(4)
-            .foregroundStyle(goldColor)
-    }
-
     private func biometricChip(width: CGFloat, height: CGFloat) -> some View {
         Group {
             if nationality.hasEPassportChip {
-                HStack(spacing: 4) {
-                    Image(systemName: "simcard.fill")
-                        .font(.system(size: width * 0.04))
-                }
-                .foregroundStyle(goldColor.opacity(0.6))
-                .padding(.bottom, height * 0.05)
+                BiometricChipSymbol(color: goldColor.opacity(0.6))
+                    .frame(width: width * 0.14, height: width * 0.09)
+                    .padding(.bottom, height * 0.05)
             }
         }
+    }
+
+    // MARK: - Vietnam Layout
+
+    private func vietnamPassportLayout(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Spacer().frame(height: height * 0.06)
+            Text("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM")
+                .font(.system(size: width * 0.032, weight: .bold))
+                .tracking(0.5)
+                .foregroundStyle(goldColor)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, 12)
+            Spacer().frame(height: height * 0.05)
+            VietnamCoatOfArms(color: goldColor)
+                .frame(width: width * 0.42, height: width * 0.42)
+            Spacer().frame(height: height * 0.04)
+            VStack(spacing: 2) {
+                Text("HỘ CHIẾU")
+                    .font(.system(size: width * 0.055, weight: .bold, design: .serif))
+                    .tracking(3)
+                Text("PASSPORT")
+                    .font(.system(size: width * 0.045, weight: .semibold))
+                    .tracking(2)
+            }
+            .foregroundStyle(goldColor)
+            Spacer()
+            biometricChip(width: width, height: height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Singapore Layout
+
+    private func singaporePassportLayout(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Spacer().frame(height: height * 0.08)
+            Text("REPUBLIC OF SINGAPORE")
+                .font(.system(size: width * 0.04, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(goldColor)
+            Spacer().frame(height: height * 0.05)
+            SingaporeCoatOfArms(color: goldColor)
+                .frame(width: width * 0.45, height: width * 0.4)
+            Spacer().frame(height: height * 0.04)
+            Text("PASSPORT")
+                .font(.system(size: width * 0.065, weight: .bold, design: .serif))
+                .tracking(4)
+                .foregroundStyle(goldColor)
+            Spacer()
+            biometricChip(width: width, height: height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - Japan Layout
+
+    private func japanPassportLayout(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Spacer().frame(height: height * 0.08)
+            Text("日本国旅券")
+                .font(.system(size: width * 0.065, weight: .bold))
+                .tracking(4)
+                .foregroundStyle(goldColor)
+            Spacer().frame(height: height * 0.05)
+            ImperialChrysanthemum(color: goldColor)
+                .frame(width: width * 0.42, height: width * 0.42)
+            Spacer().frame(height: height * 0.04)
+            Text("JAPAN PASSPORT")
+                .font(.system(size: width * 0.045, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(goldColor)
+            Spacer()
+            biometricChip(width: width, height: height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - US Layout
+
+    private func usPassportLayout(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Spacer().frame(height: height * 0.06)
+            VStack(spacing: 2) {
+                Text("PASSPORT")
+                    .font(.system(size: width * 0.055, weight: .bold))
+                    .tracking(3)
+                Text("United States of America")
+                    .font(.system(size: width * 0.035, weight: .medium, design: .serif))
+                    .tracking(1)
+            }
+            .foregroundStyle(goldColor)
+            Spacer().frame(height: height * 0.04)
+            USGreatSealEagle(color: goldColor)
+                .frame(width: width * 0.5, height: width * 0.45)
+            Spacer()
+            biometricChip(width: width, height: height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - France Layout
+
+    private func francePassportLayout(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Spacer().frame(height: height * 0.06)
+            VStack(spacing: 2) {
+                Text("UNION EUROPÉENNE")
+                    .font(.system(size: width * 0.03, weight: .semibold))
+                    .tracking(1.5)
+                Text("RÉPUBLIQUE FRANÇAISE")
+                    .font(.system(size: width * 0.038, weight: .bold))
+                    .tracking(1.5)
+            }
+            .foregroundStyle(goldColor)
+            Spacer().frame(height: height * 0.05)
+            FranceRFEmblem(color: goldColor)
+                .frame(width: width * 0.38, height: width * 0.38)
+            Spacer().frame(height: height * 0.04)
+            Text("PASSEPORT")
+                .font(.system(size: width * 0.06, weight: .bold, design: .serif))
+                .tracking(3)
+                .foregroundStyle(goldColor)
+            Spacer()
+            biometricChip(width: width, height: height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - UK Layout
+
+    private func ukPassportLayout(width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Spacer().frame(height: height * 0.06)
+            Text("BRITISH PASSPORT")
+                .font(.system(size: width * 0.04, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(goldColor)
+            Spacer().frame(height: height * 0.04)
+            UKRoyalCoatOfArms(color: goldColor)
+                .frame(width: width * 0.5, height: width * 0.45)
+            Spacer().frame(height: height * 0.03)
+            Text("UNITED KINGDOM OF\nGREAT BRITAIN AND\nNORTHERN IRELAND")
+                .font(.system(size: width * 0.025, weight: .semibold))
+                .tracking(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .foregroundStyle(goldColor)
+            Spacer()
+            biometricChip(width: width, height: height)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Swiss Layout (Asymmetric)
@@ -174,7 +326,9 @@ struct AuthenticPassportCoverView: View {
                 Spacer().frame(height: height * 0.08)
                 swissMultilingualTitle(width: width)
                 Spacer()
-                swissBiometricChip(width: width, height: height)
+                BiometricChipSymbol(color: goldColor.opacity(0.6))
+                    .frame(width: width * 0.14, height: width * 0.09)
+                    .padding(.bottom, height * 0.05)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, width * 0.08)
@@ -208,14 +362,43 @@ struct AuthenticPassportCoverView: View {
         }
         .foregroundStyle(goldColor)
     }
+}
 
-    private func swissBiometricChip(width: CGFloat, height: CGFloat) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "simcard.fill")
-                .font(.system(size: width * 0.04))
+// MARK: - ICAO Biometric Chip Symbol (Official e-Passport Icon)
+
+struct BiometricChipSymbol: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let strokeW: CGFloat = w * 0.06
+            let circleR: CGFloat = min(w, h) * 0.22
+
+            ZStack {
+                RoundedRectangle(cornerRadius: h * 0.2)
+                    .stroke(color, lineWidth: strokeW)
+
+                Circle()
+                    .stroke(color, lineWidth: strokeW)
+                    .frame(width: circleR * 2, height: circleR * 2)
+
+                Path { path in
+                    let centerY = h / 2
+                    path.move(to: CGPoint(x: strokeW, y: centerY))
+                    path.addLine(to: CGPoint(x: w / 2 - circleR - strokeW / 2, y: centerY))
+                }
+                .stroke(color, lineWidth: strokeW)
+
+                Path { path in
+                    let centerY = h / 2
+                    path.move(to: CGPoint(x: w / 2 + circleR + strokeW / 2, y: centerY))
+                    path.addLine(to: CGPoint(x: w - strokeW, y: centerY))
+                }
+                .stroke(color, lineWidth: strokeW)
+            }
         }
-        .foregroundStyle(goldColor.opacity(0.6))
-        .padding(.bottom, height * 0.05)
     }
 }
 
@@ -249,128 +432,147 @@ private struct SwissCrossShape: Shape {
     }
 }
 
-// MARK: - Emblem View
+// MARK: - Vietnam Coat of Arms (Star + Rice Wreath + Cogwheel + Ribbon)
 
-private struct EmblemView: View {
-    let countryCode: String
-    let goldColor: Color
-    let size: CGFloat
-
-    var body: some View {
-        ZStack {
-            Circle()
-                .strokeBorder(goldColor, lineWidth: 2)
-                .frame(width: size, height: size)
-
-            emblemContent
-                .frame(width: size * 0.7, height: size * 0.7)
-        }
-    }
-
-    @ViewBuilder
-    private var emblemContent: some View {
-        switch countryCode {
-        case "JP":
-            ChrysanthemumSeal(color: goldColor)
-        case "SG":
-            SingaporeCrest(color: goldColor)
-        case "VN":
-            VietnamEmblem(color: goldColor)
-        case "US":
-            USEagle(color: goldColor)
-        case "GB":
-            UKCrest(color: goldColor)
-        case "AU":
-            AustraliaCrest(color: goldColor)
-        case "CA":
-            CanadaCrest(color: goldColor)
-        case "KR":
-            KoreaCrest(color: goldColor)
-        case "FR":
-            FranceCrest(color: goldColor)
-        default:
-            GenericCrest(color: goldColor)
-        }
-    }
-}
-
-// MARK: - Emblem Shapes
-
-private struct ChrysanthemumSeal: View {
+private struct VietnamCoatOfArms: View {
     let color: Color
 
     var body: some View {
         GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let radius: CGFloat = min(geo.size.width, geo.size.height) / 2
+            let w = geo.size.width
+            let h = geo.size.height
+            let center = CGPoint(x: w / 2, y: h / 2)
 
-            chrysanthemumPath(center: center, radius: radius)
-                .fill(color)
+            ZStack {
+                VietnamRiceWreath(color: color)
+                VietnamCogwheel(color: color)
+                    .frame(width: w * 0.6, height: h * 0.25)
+                    .offset(y: h * 0.32)
+                FivePointedStar(color: color)
+                    .frame(width: w * 0.35, height: w * 0.35)
+                    .offset(y: -h * 0.08)
+                VietnamRibbon(color: color)
+                    .frame(width: w * 0.7, height: h * 0.12)
+                    .offset(y: h * 0.42)
+            }
+        }
+    }
+}
+
+private struct VietnamRiceWreath: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                riceSheafPath(leftSide: true, width: w, height: h)
+                    .stroke(color, lineWidth: 1.5)
+                riceSheafPath(leftSide: false, width: w, height: h)
+                    .stroke(color, lineWidth: 1.5)
+            }
         }
     }
 
-    private func chrysanthemumPath(center: CGPoint, radius: CGFloat) -> Path {
-        let outerRadius: CGFloat = radius
-        let innerRadius: CGFloat = radius * 0.5
+    private func riceSheafPath(leftSide: Bool, width: CGFloat, height: CGFloat) -> Path {
+        Path { path in
+            let xOffset: CGFloat = leftSide ? width * 0.15 : width * 0.85
+            let direction: CGFloat = leftSide ? 1 : -1
 
-        return Path { path in
-            for i in 0..<16 {
-                let outerPoint = chrysanthemumPoint(center: center, radius: outerRadius, petalIndex: i, isInner: false)
-                let innerPoint = chrysanthemumPoint(center: center, radius: innerRadius, petalIndex: i, isInner: true)
+            for i in 0..<8 {
+                let t = CGFloat(i) / 7.0
+                let y = height * (0.2 + t * 0.55)
+                let curve = sin(t * .pi) * width * 0.2 * direction
+                let x = xOffset + curve
 
                 if i == 0 {
-                    path.move(to: outerPoint)
+                    path.move(to: CGPoint(x: x, y: y))
                 } else {
-                    path.addLine(to: outerPoint)
+                    path.addLine(to: CGPoint(x: x, y: y))
                 }
-                path.addLine(to: innerPoint)
+
+                let grainX = x + width * 0.03 * direction
+                let grainY = y - height * 0.02
+                path.addLine(to: CGPoint(x: grainX, y: grainY))
+                path.move(to: CGPoint(x: x, y: y))
             }
-            path.closeSubpath()
-        }
-    }
-
-    private func chrysanthemumPoint(center: CGPoint, radius: CGFloat, petalIndex: Int, isInner: Bool) -> CGPoint {
-        let baseAngle: CGFloat = CGFloat(petalIndex) * .pi / 8
-        let angle: CGFloat = isInner ? baseAngle + .pi / 16 : baseAngle
-        let x: CGFloat = center.x + cos(angle) * radius
-        let y: CGFloat = center.y + sin(angle) * radius
-        return CGPoint(x: x, y: y)
-    }
-}
-
-private struct SingaporeCrest: View {
-    let color: Color
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Image(systemName: "crown.fill")
-                .font(.system(size: 20))
-                .foregroundStyle(color)
-            Image(systemName: "shield.fill")
-                .font(.system(size: 24))
-                .foregroundStyle(color)
         }
     }
 }
 
-private struct VietnamEmblem: View {
+private struct VietnamCogwheel: View {
     let color: Color
 
     var body: some View {
         GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
-            let radius: CGFloat = min(geo.size.width, geo.size.height) / 2
+            CogwheelArcShape()
+                .stroke(color, lineWidth: 1.5)
+        }
+    }
+}
 
-            fivePointedStarPath(center: center, radius: radius)
+private struct CogwheelArcShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+            let teeth = 12
+            let toothH: CGFloat = h * 0.3
+
+            path.addArc(
+                center: CGPoint(x: w / 2, y: 0),
+                radius: w * 0.45,
+                startAngle: .degrees(30),
+                endAngle: .degrees(150),
+                clockwise: false
+            )
+
+            for i in 0..<teeth {
+                let angle = Double(30 + i * 10)
+                let rad = angle * .pi / 180
+                let x = w / 2 + cos(rad) * w * 0.45
+                let y = sin(rad) * w * 0.45
+                let toothX = w / 2 + cos(rad) * (w * 0.45 + toothH * 0.4)
+                let toothY = sin(rad) * (w * 0.45 + toothH * 0.4)
+
+                path.move(to: CGPoint(x: x, y: y))
+                path.addLine(to: CGPoint(x: toothX, y: toothY))
+            }
+        }
+    }
+}
+
+private struct FivePointedStar: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            StarShape(points: 5, innerRatio: 0.4)
                 .fill(color)
         }
     }
+}
 
-    private func fivePointedStarPath(center: CGPoint, radius: CGFloat) -> Path {
-        let points = starPoints(center: center, radius: radius, pointCount: 5)
+private struct StarShape: Shape {
+    let points: Int
+    let innerRatio: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let outerRadius = min(rect.width, rect.height) / 2
+        let innerRadius = outerRadius * innerRatio
+
         return Path { path in
-            for (index, point) in points.enumerated() {
-                if index == 0 {
+            for i in 0..<(points * 2) {
+                let angle = CGFloat(i) * .pi / CGFloat(points) - .pi / 2
+                let radius = i.isMultiple(of: 2) ? outerRadius : innerRadius
+                let point = CGPoint(
+                    x: center.x + cos(angle) * radius,
+                    y: center.y + sin(angle) * radius
+                )
+                if i == 0 {
                     path.move(to: point)
                 } else {
                     path.addLine(to: point)
@@ -379,102 +581,674 @@ private struct VietnamEmblem: View {
             path.closeSubpath()
         }
     }
+}
 
-    private func starPoints(center: CGPoint, radius: CGFloat, pointCount: Int) -> [CGPoint] {
-        (0..<pointCount).map { i in
-            let angle: CGFloat = CGFloat(i) * 2 * .pi / CGFloat(pointCount) - .pi / 2
-            let x: CGFloat = center.x + cos(angle) * radius
-            let y: CGFloat = center.y + sin(angle) * radius
-            return CGPoint(x: x, y: y)
+private struct VietnamRibbon: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            RibbonShape()
+                .stroke(color, lineWidth: 1.5)
         }
     }
 }
 
-private struct USEagle: View {
-    let color: Color
+private struct RibbonShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
 
-    var body: some View {
-        Image(systemName: "bird.fill")
-            .font(.system(size: 40))
-            .foregroundStyle(color)
-    }
-}
+            path.move(to: CGPoint(x: w * 0.1, y: h * 0.3))
+            path.addQuadCurve(
+                to: CGPoint(x: w * 0.5, y: h * 0.5),
+                control: CGPoint(x: w * 0.3, y: h * 0.1)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: w * 0.9, y: h * 0.3),
+                control: CGPoint(x: w * 0.7, y: h * 0.1)
+            )
 
-private struct UKCrest: View {
-    let color: Color
-
-    var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: "crown.fill")
-                .font(.system(size: 24))
-            Image(systemName: "shield.fill")
-                .font(.system(size: 28))
+            path.move(to: CGPoint(x: w * 0.15, y: h * 0.6))
+            path.addQuadCurve(
+                to: CGPoint(x: w * 0.5, y: h * 0.8),
+                control: CGPoint(x: w * 0.3, y: h * 0.4)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: w * 0.85, y: h * 0.6),
+                control: CGPoint(x: w * 0.7, y: h * 0.4)
+            )
         }
-        .foregroundStyle(color)
     }
 }
 
-private struct AustraliaCrest: View {
+// MARK: - Singapore Coat of Arms (Shield + Lion & Tiger)
+
+private struct SingaporeCoatOfArms: View {
     let color: Color
 
     var body: some View {
-        VStack(spacing: 4) {
-            Image(systemName: "star.fill")
-                .font(.system(size: 28))
-            HStack(spacing: 8) {
-                Image(systemName: "leaf.fill")
-                Image(systemName: "leaf.fill")
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                HeraldLion(color: color, flipped: false)
+                    .frame(width: w * 0.25, height: h * 0.5)
+                    .offset(x: -w * 0.3, y: h * 0.1)
+
+                SingaporeShield(color: color)
+                    .frame(width: w * 0.4, height: h * 0.5)
+                    .offset(y: h * 0.05)
+
+                HeraldTiger(color: color)
+                    .frame(width: w * 0.25, height: h * 0.5)
+                    .offset(x: w * 0.3, y: h * 0.1)
+
+                SingaporeRibbon(color: color)
+                    .frame(width: w * 0.8, height: h * 0.15)
+                    .offset(y: h * 0.4)
             }
-            .font(.system(size: 18))
         }
-        .foregroundStyle(color)
     }
 }
 
-private struct CanadaCrest: View {
+private struct SingaporeShield: View {
     let color: Color
 
     var body: some View {
-        Image(systemName: "leaf.fill")
-            .font(.system(size: 42))
-            .foregroundStyle(color)
+        GeometryReader { geo in
+            ZStack {
+                ShieldShape()
+                    .stroke(color, lineWidth: 2)
+
+                VStack(spacing: geo.size.height * 0.05) {
+                    CrescentAndStars(color: color)
+                        .frame(width: geo.size.width * 0.6, height: geo.size.height * 0.4)
+                }
+                .offset(y: -geo.size.height * 0.05)
+            }
+        }
     }
 }
 
-private struct KoreaCrest: View {
+private struct ShieldShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: 0, y: h * 0.1))
+            path.addLine(to: CGPoint(x: 0, y: h * 0.6))
+            path.addQuadCurve(
+                to: CGPoint(x: w / 2, y: h),
+                control: CGPoint(x: 0, y: h * 0.9)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: w, y: h * 0.6),
+                control: CGPoint(x: w, y: h * 0.9)
+            )
+            path.addLine(to: CGPoint(x: w, y: h * 0.1))
+            path.addLine(to: CGPoint(x: w / 2, y: 0))
+            path.closeSubpath()
+        }
+    }
+}
+
+private struct CrescentAndStars: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                CrescentShape()
+                    .stroke(color, lineWidth: 1.5)
+                    .frame(width: w * 0.4, height: w * 0.4)
+                    .offset(y: -h * 0.1)
+
+                HStack(spacing: w * 0.08) {
+                    ForEach(0..<5, id: \.self) { _ in
+                        StarShape(points: 5, innerRatio: 0.4)
+                            .fill(color)
+                            .frame(width: w * 0.12, height: w * 0.12)
+                    }
+                }
+                .offset(y: h * 0.25)
+            }
+        }
+    }
+}
+
+private struct CrescentShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let r = min(rect.width, rect.height) / 2
+            let center = CGPoint(x: rect.midX, y: rect.midY)
+
+            path.addArc(center: center, radius: r, startAngle: .degrees(30), endAngle: .degrees(330), clockwise: false)
+            path.addArc(center: CGPoint(x: center.x + r * 0.3, y: center.y), radius: r * 0.75, startAngle: .degrees(330), endAngle: .degrees(30), clockwise: true)
+        }
+    }
+}
+
+private struct HeraldLion: View {
+    let color: Color
+    let flipped: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            LionSilhouette()
+                .stroke(color, lineWidth: 1.5)
+                .scaleEffect(x: flipped ? -1 : 1, y: 1)
+        }
+    }
+}
+
+private struct LionSilhouette: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: w * 0.2, y: h))
+            path.addLine(to: CGPoint(x: w * 0.3, y: h * 0.6))
+            path.addQuadCurve(to: CGPoint(x: w * 0.5, y: h * 0.3), control: CGPoint(x: w * 0.3, y: h * 0.4))
+            path.addQuadCurve(to: CGPoint(x: w * 0.8, y: h * 0.1), control: CGPoint(x: w * 0.7, y: h * 0.2))
+            path.addQuadCurve(to: CGPoint(x: w * 0.9, y: h * 0.3), control: CGPoint(x: w * 0.95, y: h * 0.15))
+            path.addLine(to: CGPoint(x: w * 0.7, y: h * 0.5))
+            path.addLine(to: CGPoint(x: w * 0.8, y: h))
+        }
+    }
+}
+
+private struct HeraldTiger: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            TigerSilhouette()
+                .stroke(color, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct TigerSilhouette: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: w * 0.8, y: h))
+            path.addLine(to: CGPoint(x: w * 0.7, y: h * 0.6))
+            path.addQuadCurve(to: CGPoint(x: w * 0.5, y: h * 0.3), control: CGPoint(x: w * 0.7, y: h * 0.4))
+            path.addQuadCurve(to: CGPoint(x: w * 0.2, y: h * 0.15), control: CGPoint(x: w * 0.3, y: h * 0.2))
+            path.addQuadCurve(to: CGPoint(x: w * 0.1, y: h * 0.35), control: CGPoint(x: w * 0.05, y: h * 0.2))
+            path.addLine(to: CGPoint(x: w * 0.3, y: h * 0.5))
+            path.addLine(to: CGPoint(x: w * 0.2, y: h))
+        }
+    }
+}
+
+private struct SingaporeRibbon: View {
+    let color: Color
+
+    var body: some View {
+        RibbonShape()
+            .stroke(color, lineWidth: 1.5)
+    }
+}
+
+// MARK: - Japan Imperial Chrysanthemum (16-petal)
+
+private struct ImperialChrysanthemum: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+            let radius = min(geo.size.width, geo.size.height) / 2
+
+            ZStack {
+                ChrysanthemumPetals(center: center, radius: radius, color: color)
+
+                Circle()
+                    .fill(color)
+                    .frame(width: radius * 0.35, height: radius * 0.35)
+            }
+        }
+    }
+}
+
+private struct ChrysanthemumPetals: View {
+    let center: CGPoint
+    let radius: CGFloat
+    let color: Color
+
+    var body: some View {
+        ForEach(0..<16, id: \.self) { i in
+            ChrysanthemumPetal(color: color)
+                .frame(width: radius * 0.4, height: radius * 0.9)
+                .rotationEffect(.degrees(Double(i) * 22.5))
+        }
+    }
+}
+
+private struct ChrysanthemumPetal: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            PetalShape()
+                .fill(color)
+        }
+    }
+}
+
+private struct PetalShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: w / 2, y: h))
+            path.addQuadCurve(
+                to: CGPoint(x: w / 2, y: 0),
+                control: CGPoint(x: 0, y: h * 0.4)
+            )
+            path.addQuadCurve(
+                to: CGPoint(x: w / 2, y: h),
+                control: CGPoint(x: w, y: h * 0.4)
+            )
+        }
+    }
+}
+
+// MARK: - US Great Seal Eagle
+
+private struct USGreatSealEagle: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                EagleWings(color: color)
+                    .frame(width: w, height: h * 0.5)
+                    .offset(y: -h * 0.15)
+
+                EagleShield(color: color)
+                    .frame(width: w * 0.3, height: h * 0.45)
+                    .offset(y: h * 0.05)
+
+                EagleTailFeathers(color: color)
+                    .frame(width: w * 0.4, height: h * 0.25)
+                    .offset(y: h * 0.35)
+
+                EagleHead(color: color)
+                    .frame(width: w * 0.15, height: w * 0.15)
+                    .offset(y: -h * 0.25)
+            }
+        }
+    }
+}
+
+private struct EagleWings: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            WingShape()
+                .stroke(color, lineWidth: 2)
+        }
+    }
+}
+
+private struct WingShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: w / 2, y: h * 0.6))
+            path.addQuadCurve(to: CGPoint(x: 0, y: h * 0.2), control: CGPoint(x: w * 0.2, y: h * 0.3))
+            path.addLine(to: CGPoint(x: w * 0.1, y: 0))
+            path.addLine(to: CGPoint(x: w * 0.2, y: h * 0.15))
+            path.addLine(to: CGPoint(x: w * 0.25, y: 0))
+            path.addLine(to: CGPoint(x: w * 0.35, y: h * 0.2))
+            path.move(to: CGPoint(x: w / 2, y: h * 0.6))
+            path.addQuadCurve(to: CGPoint(x: w, y: h * 0.2), control: CGPoint(x: w * 0.8, y: h * 0.3))
+            path.addLine(to: CGPoint(x: w * 0.9, y: 0))
+            path.addLine(to: CGPoint(x: w * 0.8, y: h * 0.15))
+            path.addLine(to: CGPoint(x: w * 0.75, y: 0))
+            path.addLine(to: CGPoint(x: w * 0.65, y: h * 0.2))
+        }
+    }
+}
+
+private struct EagleShield: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                ShieldShape()
+                    .stroke(color, lineWidth: 1.5)
+
+                VStack(spacing: 0) {
+                    Rectangle()
+                        .fill(color)
+                        .frame(height: geo.size.height * 0.2)
+                    ForEach(0..<6, id: \.self) { i in
+                        Rectangle()
+                            .fill(i.isMultiple(of: 2) ? color : Color.clear)
+                            .frame(height: geo.size.height * 0.1)
+                    }
+                }
+                .clipShape(ShieldShape())
+                .padding(2)
+            }
+        }
+    }
+}
+
+private struct EagleTailFeathers: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            TailFeathersShape()
+                .stroke(color, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct TailFeathersShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            for i in 0..<7 {
+                let x = w * (0.15 + CGFloat(i) * 0.1)
+                path.move(to: CGPoint(x: x, y: 0))
+                path.addLine(to: CGPoint(x: x, y: h))
+            }
+        }
+    }
+}
+
+private struct EagleHead: View {
     let color: Color
 
     var body: some View {
         Circle()
-            .fill(
-                AngularGradient(
-                    colors: [color, color.opacity(0.3), color, color.opacity(0.3)],
-                    center: .center
-                )
-            )
+            .stroke(color, lineWidth: 2)
     }
 }
 
-private struct FranceCrest: View {
+// MARK: - France RF Emblem (Oak/Olive Wreath + RF)
+
+private struct FranceRFEmblem: View {
     let color: Color
 
     var body: some View {
-        VStack(spacing: 2) {
-            Text("RF")
-                .font(.system(size: 24, weight: .bold, design: .serif))
-            Image(systemName: "laurel.leading")
-                .font(.system(size: 20))
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                FranceWreath(color: color)
+
+                Text("RF")
+                    .font(.system(size: w * 0.28, weight: .bold, design: .serif))
+                    .foregroundStyle(color)
+            }
         }
-        .foregroundStyle(color)
     }
 }
 
-private struct GenericCrest: View {
+private struct FranceWreath: View {
     let color: Color
 
     var body: some View {
-        Image(systemName: "shield.fill")
-            .font(.system(size: 42))
-            .foregroundStyle(color)
+        GeometryReader { geo in
+            ZStack {
+                WreathBranch(leftSide: true, color: color)
+                WreathBranch(leftSide: false, color: color)
+            }
+        }
+    }
+}
+
+private struct WreathBranch: View {
+    let leftSide: Bool
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            BranchShape(leftSide: leftSide)
+                .stroke(color, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct BranchShape: Shape {
+    let leftSide: Bool
+
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+            let xBase: CGFloat = leftSide ? w * 0.15 : w * 0.85
+            let direction: CGFloat = leftSide ? 1 : -1
+
+            path.move(to: CGPoint(x: w / 2, y: h * 0.95))
+
+            for i in 0..<6 {
+                let t = CGFloat(i) / 5.0
+                let y = h * (0.9 - t * 0.8)
+                let curve = sin(t * .pi * 0.8) * w * 0.35 * direction
+                let x = w / 2 + curve
+
+                path.addLine(to: CGPoint(x: x, y: y))
+
+                let leafX = x + w * 0.08 * direction
+                let leafY = y - h * 0.03
+                path.addLine(to: CGPoint(x: leafX, y: leafY))
+                path.move(to: CGPoint(x: x, y: y))
+            }
+        }
+    }
+}
+
+// MARK: - UK Royal Coat of Arms
+
+private struct UKRoyalCoatOfArms: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                UKCrown(color: color)
+                    .frame(width: w * 0.35, height: h * 0.25)
+                    .offset(y: -h * 0.32)
+
+                HeraldLion(color: color, flipped: false)
+                    .frame(width: w * 0.22, height: h * 0.4)
+                    .offset(x: -w * 0.35, y: h * 0.05)
+
+                UKShield(color: color)
+                    .frame(width: w * 0.35, height: h * 0.45)
+                    .offset(y: h * 0.05)
+
+                UKUnicorn(color: color)
+                    .frame(width: w * 0.22, height: h * 0.4)
+                    .offset(x: w * 0.35, y: h * 0.05)
+
+                UKMotto(color: color)
+                    .frame(width: w * 0.8, height: h * 0.1)
+                    .offset(y: h * 0.42)
+            }
+        }
+    }
+}
+
+private struct UKCrown: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            CrownShape()
+                .stroke(color, lineWidth: 2)
+        }
+    }
+}
+
+private struct CrownShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: 0, y: h))
+            path.addLine(to: CGPoint(x: 0, y: h * 0.6))
+            path.addLine(to: CGPoint(x: w * 0.15, y: h * 0.3))
+            path.addLine(to: CGPoint(x: w * 0.25, y: h * 0.5))
+            path.addLine(to: CGPoint(x: w * 0.35, y: h * 0.2))
+            path.addLine(to: CGPoint(x: w * 0.5, y: h * 0.4))
+            path.addLine(to: CGPoint(x: w * 0.5, y: 0))
+            path.addLine(to: CGPoint(x: w * 0.5, y: h * 0.4))
+            path.addLine(to: CGPoint(x: w * 0.65, y: h * 0.2))
+            path.addLine(to: CGPoint(x: w * 0.75, y: h * 0.5))
+            path.addLine(to: CGPoint(x: w * 0.85, y: h * 0.3))
+            path.addLine(to: CGPoint(x: w, y: h * 0.6))
+            path.addLine(to: CGPoint(x: w, y: h))
+            path.closeSubpath()
+        }
+    }
+}
+
+private struct UKShield: View {
+    let color: Color
+
+    var body: some View {
+        ShieldShape()
+            .stroke(color, lineWidth: 2)
+    }
+}
+
+private struct UKUnicorn: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            UnicornSilhouette()
+                .stroke(color, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct UnicornSilhouette: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            let w = rect.width
+            let h = rect.height
+
+            path.move(to: CGPoint(x: w * 0.8, y: h))
+            path.addLine(to: CGPoint(x: w * 0.7, y: h * 0.6))
+            path.addQuadCurve(to: CGPoint(x: w * 0.5, y: h * 0.35), control: CGPoint(x: w * 0.65, y: h * 0.45))
+            path.addQuadCurve(to: CGPoint(x: w * 0.3, y: h * 0.2), control: CGPoint(x: w * 0.4, y: h * 0.25))
+            path.addLine(to: CGPoint(x: w * 0.15, y: 0))
+            path.move(to: CGPoint(x: w * 0.3, y: h * 0.2))
+            path.addQuadCurve(to: CGPoint(x: w * 0.1, y: h * 0.4), control: CGPoint(x: w * 0.15, y: h * 0.25))
+            path.addLine(to: CGPoint(x: w * 0.2, y: h))
+        }
+    }
+}
+
+private struct UKMotto: View {
+    let color: Color
+
+    var body: some View {
+        RibbonShape()
+            .stroke(color, lineWidth: 1)
+    }
+}
+
+// MARK: - Generic Wreath Emblem (for ~190 other countries)
+
+private struct GenericWreathEmblem: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                Circle()
+                    .strokeBorder(color, lineWidth: 2)
+
+                GenericWreath(color: color)
+                    .frame(width: w * 0.9, height: h * 0.9)
+
+                GenericGlobe(color: color)
+                    .frame(width: w * 0.4, height: w * 0.4)
+            }
+        }
+    }
+}
+
+private struct GenericWreath: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                WreathBranch(leftSide: true, color: color)
+                WreathBranch(leftSide: false, color: color)
+            }
+        }
+    }
+}
+
+private struct GenericGlobe: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                Circle()
+                    .stroke(color, lineWidth: 1.5)
+
+                Ellipse()
+                    .stroke(color, lineWidth: 1)
+                    .frame(width: w * 0.5, height: h)
+
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h / 2))
+                    path.addLine(to: CGPoint(x: w, y: h / 2))
+                }
+                .stroke(color, lineWidth: 1)
+
+                Path { path in
+                    path.move(to: CGPoint(x: w / 2, y: 0))
+                    path.addLine(to: CGPoint(x: w / 2, y: h))
+                }
+                .stroke(color, lineWidth: 1)
+            }
+        }
     }
 }

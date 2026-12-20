@@ -13,6 +13,7 @@
 		A10000000000000000000004 /* TicketBoxView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* TicketBoxView.swift */; };
 		A10000000000000000000005 /* ScanPassSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015 /* ScanPassSheet.swift */; };
 		A10000000000000000000006 /* StampbookStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* StampbookStore.swift */; };
+		A10000000000000000000026 /* CreateFlightSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000036 /* CreateFlightSheet.swift */; };
 		A10000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* Assets.xcassets */; };
 		A10000000000000000000021 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000031 /* OnboardingView.swift */; };
 		A10000000000000000000022 /* AuthenticPassportCoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000032 /* AuthenticPassportCoverView.swift */; };
@@ -37,6 +38,7 @@
 		A10000000000000000000033 /* PassportPageFlipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassportPageFlipView.swift; sourceTree = "<group>"; };
 		A10000000000000000000034 /* IllustratedStampBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IllustratedStampBadge.swift; sourceTree = "<group>"; };
 		A10000000000000000000035 /* ThermalBoardingPassView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThermalBoardingPassView.swift; sourceTree = "<group>"; };
+		A10000000000000000000036 /* CreateFlightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateFlightSheet.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -67,6 +69,7 @@
 				A10000000000000000000013 /* PassportView.swift */,
 				A10000000000000000000014 /* TicketBoxView.swift */,
 				A10000000000000000000015 /* ScanPassSheet.swift */,
+				A10000000000000000000036 /* CreateFlightSheet.swift */,
 				A10000000000000000000016 /* StampbookStore.swift */,
 				A10000000000000000000031 /* OnboardingView.swift */,
 				A10000000000000000000032 /* AuthenticPassportCoverView.swift */,
@@ -184,6 +187,7 @@
 				A10000000000000000000003 /* PassportView.swift in Sources */,
 				A10000000000000000000004 /* TicketBoxView.swift in Sources */,
 				A10000000000000000000005 /* ScanPassSheet.swift in Sources */,
+				A10000000000000000000026 /* CreateFlightSheet.swift in Sources */,
 				A10000000000000000000006 /* StampbookStore.swift in Sources */,
 				A10000000000000000000021 /* OnboardingView.swift in Sources */,
 				A10000000000000000000022 /* AuthenticPassportCoverView.swift in Sources */,

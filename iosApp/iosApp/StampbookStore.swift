@@ -1,6 +1,14 @@
 import Foundation
 import Shared
 
+/// V3 stamp placement: destination country and stamp ID waiting for user tap.
+struct PendingStampPlacement: Equatable {
+    let stampId: String
+    let countryCode: String
+    let countryName: String
+    let pageNumber: Int
+}
+
 /// Bridges the shared Kotlin SDK into SwiftUI.
 /// SKIE turns Kotlin `Flow` into `AsyncSequence` and `suspend` into `async`.
 @MainActor
@@ -10,6 +18,9 @@ final class StampbookStore: ObservableObject {
     @Published var stamps: [PassportStamp] = []
     @Published var message: String?
     @Published var needsOnboarding: Bool = true
+
+    /// V3: Pending stamp placement after Create Flight → Save & Stamp.
+    @Published var pendingStampPlacement: PendingStampPlacement?
 
     let sdk: StampbookSdk
     let samples: [SampleBoardingPass]
@@ -68,6 +79,87 @@ final class StampbookStore: ObservableObject {
 
     func generateMrzPreview(nationalityCode: String, holderName: String) -> String {
         sdk.generateMrzPreview(nationalityCode: nationalityCode, holderName: holderName)
+    }
+
+    // === Create Flight & Stamp Placement ===
+
+    func searchAirports(_ query: String) -> [Airport] {
+        sdk.searchAirports(query: query)
+    }
+
+    func allAirports() -> [Airport] {
+        sdk.allAirports()
+    }
+
+    func allAirlines() -> [Airline] {
+        sdk.allAirlines()
+    }
+
+    /// Creates a flight from manual input and returns the outcome.
+    /// On success, also sets up pendingStampPlacement for free-place mode.
+    func createFlight(
+        originIata: String,
+        destinationIata: String,
+        flightDateIso: String,
+        airlineCode: String = "XX",
+        flightNumber: String = "000",
+        seat: String? = nil,
+        gate: String? = nil
+    ) async -> Bool {
+        let passengerName = passport?.holderName ?? passport?.displayName ?? "TRAVELER"
+        let input = ManualFlightInput(
+            airlineCode: airlineCode.isEmpty ? "XX" : airlineCode,
+            flightNumber: flightNumber.isEmpty ? "000" : flightNumber,
+            originIata: originIata,
+            destinationIata: destinationIata,
+            flightDateIso: flightDateIso,
+            seat: seat,
+            gate: gate,
+            cabinClass: nil,
+            passengerName: passengerName,
+            pnr: nil
+        )
+        do {
+            let outcome = try await sdk.importManual(input: input)
+            switch onEnum(of: outcome) {
+            case .collected(let collected):
+                // Set up pending stamp placement for the destination
+                if let stamp = collected.stamps.first {
+                    let airport = sdk.airport(iata: destinationIata)
+                    pendingStampPlacement = PendingStampPlacement(
+                        stampId: stamp.id,
+                        countryCode: stamp.countryCode,
+                        countryName: stamp.countryName,
+                        pageNumber: Int(stamp.pageNumber)
+                    )
+                }
+                return true
+            case .alreadyCollected:
+                message = "That flight is already in your ticket box."
+                return false
+            case .failed(let failed):
+                message = failed.message
+                return false
+            }
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    /// V3: Updates the stamp position after user taps to place it.
+    func placeStamp(stampId: String, posX: Double, posY: Double) async {
+        do {
+            try await sdk.updateStampPosition(stampId: stampId, posX: posX, posY: posY)
+            pendingStampPlacement = nil
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    /// Cancel pending stamp placement without placing.
+    func cancelStampPlacement() {
+        pendingStampPlacement = nil
     }
 
     func importSample(_ id: String) async {

@@ -41,6 +41,7 @@ interface StampbookRepository {
     suspend fun getStamp(id: String): PassportStamp?
     suspend fun getStampForTicket(ticketId: String): PassportStamp?
     suspend fun insertStamp(stamp: PassportStamp)
+    suspend fun updateStampPosition(stampId: String, posX: Double, posY: Double)
     suspend fun deleteStamp(id: String)
     suspend fun listStamps(): List<PassportStamp>
 

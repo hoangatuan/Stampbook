@@ -1,11 +1,10 @@
 package com.stampbook.android.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -14,11 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Create
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,9 +21,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -37,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stampbook.shared.model.NationalityEntry
 import com.stampbook.shared.model.PassportCoverPalette
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Authentic embossed leather passport cover with gold foil text and national emblem.
@@ -58,7 +60,6 @@ fun AuthenticPassportCover(
             .clip(RoundedCornerShape(12.dp))
             .background(leatherColor)
             .drawBehind {
-                // Leather grain texture
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
@@ -69,7 +70,6 @@ fun AuthenticPassportCover(
                         ),
                     ),
                 )
-                // Spine stitch
                 val spineX = size.width * 0.08f
                 drawLine(
                     color = edgeColor.copy(alpha = 0.6f),
@@ -83,25 +83,25 @@ fun AuthenticPassportCover(
     ) {
         when (nationality.iso2) {
             "CH" -> SwissPassportLayout(goldColor)
+            "VN" -> VietnamPassportLayout(goldColor)
+            "SG" -> SingaporePassportLayout(goldColor, nationality.hasEPassportChip)
+            "JP" -> JapanPassportLayout(goldColor, nationality.hasEPassportChip)
+            "US" -> USPassportLayout(goldColor, nationality.hasEPassportChip)
+            "FR" -> FrancePassportLayout(goldColor, nationality.hasEPassportChip)
+            "GB" -> UKPassportLayout(goldColor, nationality.hasEPassportChip)
             else -> StandardPassportLayout(nationality, goldColor)
         }
     }
 }
 
 @Composable
-private fun StandardPassportLayout(
-    nationality: NationalityEntry,
-    goldColor: Color,
-) {
+private fun StandardPassportLayout(nationality: NationalityEntry, goldColor: Color) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(16.dp))
 
-        // Header text
         nationality.bilingualHeader?.let { header ->
             Text(
                 text = header.primaryLine,
@@ -135,16 +135,10 @@ private fun StandardPassportLayout(
 
         Spacer(Modifier.weight(0.3f))
 
-        // Emblem
-        EmblemView(
-            countryCode = nationality.iso2,
-            goldColor = goldColor,
-            modifier = Modifier.size(80.dp),
-        )
+        GenericWreathEmblem(color = goldColor, modifier = Modifier.size(80.dp))
 
         Spacer(Modifier.weight(0.3f))
 
-        // PASSPORT text
         Text(
             text = "PASSPORT",
             fontSize = 16.sp,
@@ -156,14 +150,267 @@ private fun StandardPassportLayout(
 
         Spacer(Modifier.weight(0.5f))
 
-        // Biometric chip
         if (nationality.hasEPassportChip) {
-            Icon(
-                imageVector = Icons.Default.Create,
-                contentDescription = "ePassport",
-                tint = goldColor.copy(alpha = 0.6f),
-                modifier = Modifier.size(16.dp),
-            )
+            BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun VietnamPassportLayout(goldColor: Color) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM",
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            textAlign = TextAlign.Center,
+            lineHeight = 10.sp,
+            maxLines = 2,
+        )
+
+        Spacer(Modifier.weight(0.2f))
+
+        VietnamCoatOfArms(color = goldColor, modifier = Modifier.size(85.dp))
+
+        Spacer(Modifier.weight(0.15f))
+
+        Text(
+            text = "HỘ CHIẾU",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif,
+            color = goldColor,
+            letterSpacing = 3.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "PASSPORT",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = goldColor,
+            letterSpacing = 2.sp,
+        )
+
+        Spacer(Modifier.weight(0.3f))
+
+        BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SingaporePassportLayout(goldColor: Color, hasChip: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = "REPUBLIC OF SINGAPORE",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            letterSpacing = 2.sp,
+        )
+
+        Spacer(Modifier.weight(0.25f))
+
+        SingaporeCoatOfArms(color = goldColor, modifier = Modifier.size(90.dp))
+
+        Spacer(Modifier.weight(0.2f))
+
+        Text(
+            text = "PASSPORT",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif,
+            color = goldColor,
+            letterSpacing = 4.sp,
+        )
+
+        Spacer(Modifier.weight(0.4f))
+
+        if (hasChip) {
+            BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun JapanPassportLayout(goldColor: Color, hasChip: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = "日本国旅券",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            letterSpacing = 4.sp,
+        )
+
+        Spacer(Modifier.weight(0.25f))
+
+        ImperialChrysanthemum(color = goldColor, modifier = Modifier.size(85.dp))
+
+        Spacer(Modifier.weight(0.2f))
+
+        Text(
+            text = "JAPAN PASSPORT",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            letterSpacing = 2.sp,
+        )
+
+        Spacer(Modifier.weight(0.4f))
+
+        if (hasChip) {
+            BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun USPassportLayout(goldColor: Color, hasChip: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "PASSPORT",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            letterSpacing = 3.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "United States of America",
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium,
+            fontFamily = FontFamily.Serif,
+            color = goldColor,
+            letterSpacing = 1.sp,
+        )
+
+        Spacer(Modifier.weight(0.2f))
+
+        USGreatSealEagle(color = goldColor, modifier = Modifier.size(100.dp))
+
+        Spacer(Modifier.weight(0.5f))
+
+        if (hasChip) {
+            BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun FrancePassportLayout(goldColor: Color, hasChip: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "UNION EUROPÉENNE",
+            fontSize = 8.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = goldColor,
+            letterSpacing = 1.5.sp,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = "RÉPUBLIQUE FRANÇAISE",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            letterSpacing = 1.5.sp,
+        )
+
+        Spacer(Modifier.weight(0.25f))
+
+        FranceRFEmblem(color = goldColor, modifier = Modifier.size(75.dp))
+
+        Spacer(Modifier.weight(0.2f))
+
+        Text(
+            text = "PASSEPORT",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif,
+            color = goldColor,
+            letterSpacing = 3.sp,
+        )
+
+        Spacer(Modifier.weight(0.4f))
+
+        if (hasChip) {
+            BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun UKPassportLayout(goldColor: Color, hasChip: Boolean) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = "BRITISH PASSPORT",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            color = goldColor,
+            letterSpacing = 2.sp,
+        )
+
+        Spacer(Modifier.weight(0.2f))
+
+        UKRoyalCoatOfArms(color = goldColor, modifier = Modifier.size(100.dp))
+
+        Spacer(Modifier.weight(0.15f))
+
+        Text(
+            text = "UNITED KINGDOM OF\nGREAT BRITAIN AND\nNORTHERN IRELAND",
+            fontSize = 7.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = goldColor,
+            textAlign = TextAlign.Center,
+            lineHeight = 9.sp,
+        )
+
+        Spacer(Modifier.weight(0.3f))
+
+        if (hasChip) {
+            BiometricChipIcon(color = goldColor.copy(alpha = 0.6f), modifier = Modifier.size(width = 32.dp, height = 20.dp))
         }
 
         Spacer(Modifier.height(12.dp))
@@ -173,17 +420,15 @@ private fun StandardPassportLayout(
 @Composable
 private fun SwissPassportLayout(goldColor: Color) {
     Box(modifier = Modifier.fillMaxSize()) {
-        // Swiss cross (top-right)
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 24.dp, end = 16.dp)
                 .size(70.dp),
         ) {
-            SwissCross(color = goldColor)
+            SwissCross(color = goldColor, modifier = Modifier.fillMaxSize())
         }
 
-        // Multilingual title (top-left)
         Column(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -195,202 +440,345 @@ private fun SwissPassportLayout(goldColor: Color) {
             Text("Passaport svizzer", fontSize = 9.sp, color = goldColor)
         }
 
-        // Biometric chip (bottom-left)
-        Icon(
-            imageVector = Icons.Default.Create,
-            contentDescription = "ePassport",
-            tint = goldColor.copy(alpha = 0.6f),
+        BiometricChipIcon(
+            color = goldColor.copy(alpha = 0.6f),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 16.dp, bottom = 16.dp)
-                .size(16.dp),
+                .size(width = 32.dp, height = 20.dp),
         )
     }
 }
 
+// MARK: - ICAO Biometric Chip Symbol
+
 @Composable
-private fun SwissCross(
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(modifier = modifier) {
-        // Vertical bar
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(width = 20.dp, height = 60.dp)
-                .background(color),
+fun BiometricChipIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeW = size.height * 0.12f
+        val circleR = minOf(size.width, size.height) * 0.22f
+        val centerX = size.width / 2
+        val centerY = size.height / 2
+
+        drawRoundRect(
+            color = color,
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height * 0.2f),
+            style = Stroke(width = strokeW),
         )
-        // Horizontal bar
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(width = 60.dp, height = 20.dp)
-                .background(color),
+
+        drawCircle(
+            color = color,
+            radius = circleR,
+            center = Offset(centerX, centerY),
+            style = Stroke(width = strokeW),
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(strokeW, centerY),
+            end = Offset(centerX - circleR - strokeW / 2, centerY),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Butt,
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(centerX + circleR + strokeW / 2, centerY),
+            end = Offset(size.width - strokeW, centerY),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Butt,
         )
     }
 }
 
+// MARK: - Swiss Cross
+
 @Composable
-private fun EmblemView(
-    countryCode: String,
-    goldColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .border(2.dp, goldColor, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (countryCode) {
-            "JP" -> ChrysanthemumSeal(color = goldColor, modifier = Modifier.size(50.dp))
-            "VN" -> VietnamStar(color = goldColor, modifier = Modifier.size(45.dp))
-            "SG" -> SingaporeCrest(color = goldColor)
-            "US" -> USEagle(color = goldColor)
-            "GB" -> UKCrest(color = goldColor)
-            "FR" -> FranceCrest(color = goldColor)
-            "AU" -> AustraliaCrest(color = goldColor)
-            "CA" -> CanadaCrest(color = goldColor)
-            "KR" -> KoreaCrest(color = goldColor, modifier = Modifier.size(45.dp))
-            else -> GenericCrest(color = goldColor)
+private fun SwissCross(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val armWidth = size.width * 0.3f
+        val armLength = size.width
+
+        drawRect(
+            color = color,
+            topLeft = Offset((size.width - armWidth) / 2, 0f),
+            size = Size(armWidth, armLength),
+        )
+        drawRect(
+            color = color,
+            topLeft = Offset(0f, (size.height - armWidth) / 2),
+            size = Size(armLength, armWidth),
+        )
+    }
+}
+
+// MARK: - Vietnam Coat of Arms
+
+@Composable
+private fun VietnamCoatOfArms(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val centerX = size.width / 2
+        val starRadius = size.width * 0.18f
+
+        drawStar(color, centerX, size.height * 0.35f, starRadius, 5)
+
+        drawWreathBranch(color, isLeft = true)
+        drawWreathBranch(color, isLeft = false)
+
+        drawCogwheelArc(color)
+
+        drawRibbon(color)
+    }
+}
+
+private fun DrawScope.drawStar(color: Color, cx: Float, cy: Float, radius: Float, points: Int) {
+    val path = Path()
+    val innerRadius = radius * 0.4f
+
+    for (i in 0 until points * 2) {
+        val angle = (i * PI / points - PI / 2).toFloat()
+        val r = if (i % 2 == 0) radius else innerRadius
+        val x = cx + cos(angle) * r
+        val y = cy + sin(angle) * r
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+
+    drawPath(path, color)
+}
+
+private fun DrawScope.drawWreathBranch(color: Color, isLeft: Boolean) {
+    val direction = if (isLeft) 1f else -1f
+    val xBase = if (isLeft) size.width * 0.15f else size.width * 0.85f
+
+    val path = Path()
+    for (i in 0 until 8) {
+        val t = i / 7f
+        val y = size.height * (0.2f + t * 0.5f)
+        val curve = sin(t * PI.toFloat()) * size.width * 0.2f * direction
+        val x = xBase + curve
+
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+
+    drawPath(path, color, style = Stroke(width = 2f))
+}
+
+private fun DrawScope.drawCogwheelArc(color: Color) {
+    val centerY = size.height * 0.75f
+    val radius = size.width * 0.35f
+
+    drawArc(
+        color = color,
+        startAngle = 30f,
+        sweepAngle = 120f,
+        useCenter = false,
+        topLeft = Offset(size.width / 2 - radius, centerY - radius),
+        size = Size(radius * 2, radius * 2),
+        style = Stroke(width = 2f),
+    )
+}
+
+private fun DrawScope.drawRibbon(color: Color) {
+    val path = Path().apply {
+        moveTo(size.width * 0.2f, size.height * 0.85f)
+        quadraticTo(size.width * 0.5f, size.height * 0.78f, size.width * 0.8f, size.height * 0.85f)
+    }
+    drawPath(path, color, style = Stroke(width = 2f))
+}
+
+// MARK: - Singapore Coat of Arms
+
+@Composable
+private fun SingaporeCoatOfArms(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        drawShield(color, size.width * 0.5f, size.height * 0.55f, size.width * 0.35f)
+        drawCrescentAndStars(color, size.width * 0.5f, size.height * 0.4f)
+        drawRibbon(color)
+    }
+}
+
+private fun DrawScope.drawShield(color: Color, cx: Float, cy: Float, shieldW: Float) {
+    val path = Path().apply {
+        moveTo(cx - shieldW / 2, cy - shieldW * 0.4f)
+        lineTo(cx - shieldW / 2, cy + shieldW * 0.2f)
+        quadraticTo(cx - shieldW / 2, cy + shieldW * 0.5f, cx, cy + shieldW * 0.6f)
+        quadraticTo(cx + shieldW / 2, cy + shieldW * 0.5f, cx + shieldW / 2, cy + shieldW * 0.2f)
+        lineTo(cx + shieldW / 2, cy - shieldW * 0.4f)
+        lineTo(cx, cy - shieldW * 0.5f)
+        close()
+    }
+    drawPath(path, color, style = Stroke(width = 2f))
+}
+
+private fun DrawScope.drawCrescentAndStars(color: Color, cx: Float, cy: Float) {
+    val crescentR = size.width * 0.08f
+
+    drawArc(
+        color = color,
+        startAngle = 30f,
+        sweepAngle = 300f,
+        useCenter = false,
+        topLeft = Offset(cx - crescentR, cy - crescentR - size.height * 0.1f),
+        size = Size(crescentR * 2, crescentR * 2),
+        style = Stroke(width = 1.5f),
+    )
+
+    val starY = cy + size.height * 0.02f
+    val starSpacing = size.width * 0.05f
+    for (i in -2..2) {
+        drawStar(color, cx + i * starSpacing, starY, size.width * 0.025f, 5)
+    }
+}
+
+// MARK: - Imperial Chrysanthemum
+
+@Composable
+private fun ImperialChrysanthemum(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val centerX = size.width / 2
+        val centerY = size.height / 2
+        val outerRadius = minOf(size.width, size.height) / 2 * 0.9f
+        val innerRadius = outerRadius * 0.35f
+
+        for (i in 0 until 16) {
+            val angle = (i * PI / 8 - PI / 2).toFloat()
+            val petalPath = Path().apply {
+                val tipX = centerX + cos(angle) * outerRadius
+                val tipY = centerY + sin(angle) * outerRadius
+                val baseX = centerX + cos(angle) * innerRadius
+                val baseY = centerY + sin(angle) * innerRadius
+                val ctrl1X = centerX + cos(angle - 0.15f) * outerRadius * 0.7f
+                val ctrl1Y = centerY + sin(angle - 0.15f) * outerRadius * 0.7f
+                val ctrl2X = centerX + cos(angle + 0.15f) * outerRadius * 0.7f
+                val ctrl2Y = centerY + sin(angle + 0.15f) * outerRadius * 0.7f
+
+                moveTo(baseX, baseY)
+                quadraticTo(ctrl1X, ctrl1Y, tipX, tipY)
+                quadraticTo(ctrl2X, ctrl2Y, baseX, baseY)
+                close()
+            }
+            drawPath(petalPath, color)
         }
+
+        drawCircle(color, innerRadius * 0.6f, Offset(centerX, centerY))
     }
 }
 
-@Composable
-private fun ChrysanthemumSeal(color: Color, modifier: Modifier = Modifier) {
-    // Simplified chrysanthemum using star icon
-    Icon(
-        imageVector = Icons.Default.Star,
-        contentDescription = "Chrysanthemum Seal",
-        tint = color,
-        modifier = modifier,
-    )
-}
+// MARK: - US Great Seal Eagle
 
 @Composable
-private fun VietnamStar(color: Color, modifier: Modifier = Modifier) {
-    Icon(
-        imageVector = Icons.Default.Star,
-        contentDescription = "Vietnam Star",
-        tint = color,
-        modifier = modifier,
-    )
-}
+private fun USGreatSealEagle(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val centerX = size.width / 2
+        val shieldW = size.width * 0.25f
+        val shieldH = size.height * 0.35f
 
-@Composable
-private fun SingaporeCrest(color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(
-            imageVector = Icons.Default.Star,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(20.dp),
-        )
-        Icon(
-            imageVector = Icons.Default.Shield,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(28.dp),
-        )
+        val wingPath = Path().apply {
+            moveTo(centerX, size.height * 0.35f)
+            quadraticTo(size.width * 0.2f, size.height * 0.25f, 0f, size.height * 0.15f)
+            moveTo(centerX, size.height * 0.35f)
+            quadraticTo(size.width * 0.8f, size.height * 0.25f, size.width, size.height * 0.15f)
+        }
+        drawPath(wingPath, color, style = Stroke(width = 2f))
+
+        drawShield(color, centerX, size.height * 0.5f, shieldW)
+
+        for (i in 0..6) {
+            val x = centerX - shieldW * 0.4f + i * shieldW * 0.13f
+            drawLine(
+                color = color,
+                start = Offset(x, size.height * 0.75f),
+                end = Offset(x, size.height * 0.9f),
+                strokeWidth = 1.5f,
+            )
+        }
+
+        drawCircle(color, size.width * 0.05f, Offset(centerX, size.height * 0.18f), style = Stroke(width = 2f))
     }
 }
 
-@Composable
-private fun USEagle(color: Color) {
-    // Simplified eagle representation
-    Text(
-        text = "🦅",
-        fontSize = 36.sp,
-    )
-}
+// MARK: - France RF Emblem
 
 @Composable
-private fun UKCrest(color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(
-            imageVector = Icons.Default.Star,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(24.dp),
-        )
-        Icon(
-            imageVector = Icons.Default.Shield,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(28.dp),
-        )
-    }
-}
-
-@Composable
-private fun FranceCrest(color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun FranceRFEmblem(color: Color, modifier: Modifier = Modifier) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawWreathBranch(color, isLeft = true)
+            drawWreathBranch(color, isLeft = false)
+        }
         Text(
             text = "RF",
-            fontSize = 20.sp,
+            fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Serif,
             color = color,
         )
-        Text(
-            text = "🌿",
-            fontSize = 18.sp,
-        )
     }
 }
 
+// MARK: - UK Royal Coat of Arms
+
 @Composable
-private fun AustraliaCrest(color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(
-            imageVector = Icons.Default.Star,
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(28.dp),
-        )
-        Row {
-            Text("🌿", fontSize = 16.sp)
-            Spacer(Modifier.width(8.dp))
-            Text("🌿", fontSize = 16.sp)
+private fun UKRoyalCoatOfArms(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val centerX = size.width / 2
+
+        val crownPath = Path().apply {
+            moveTo(centerX - size.width * 0.15f, size.height * 0.2f)
+            lineTo(centerX - size.width * 0.1f, size.height * 0.1f)
+            lineTo(centerX - size.width * 0.05f, size.height * 0.15f)
+            lineTo(centerX, size.height * 0.05f)
+            lineTo(centerX + size.width * 0.05f, size.height * 0.15f)
+            lineTo(centerX + size.width * 0.1f, size.height * 0.1f)
+            lineTo(centerX + size.width * 0.15f, size.height * 0.2f)
+        }
+        drawPath(crownPath, color, style = Stroke(width = 2f))
+
+        drawShield(color, centerX, size.height * 0.5f, size.width * 0.3f)
+
+        val lionPath = Path().apply {
+            moveTo(size.width * 0.1f, size.height * 0.75f)
+            lineTo(size.width * 0.15f, size.height * 0.5f)
+            quadraticTo(size.width * 0.2f, size.height * 0.35f, size.width * 0.25f, size.height * 0.3f)
+        }
+        drawPath(lionPath, color, style = Stroke(width = 1.5f))
+
+        val unicornPath = Path().apply {
+            moveTo(size.width * 0.9f, size.height * 0.75f)
+            lineTo(size.width * 0.85f, size.height * 0.5f)
+            quadraticTo(size.width * 0.8f, size.height * 0.35f, size.width * 0.75f, size.height * 0.3f)
+            lineTo(size.width * 0.72f, size.height * 0.15f)
+        }
+        drawPath(unicornPath, color, style = Stroke(width = 1.5f))
+
+        drawRibbon(color)
+    }
+}
+
+// MARK: - Generic Wreath Emblem
+
+@Composable
+private fun GenericWreathEmblem(color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.border(2.dp, color, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+            drawWreathBranch(color, isLeft = true)
+            drawWreathBranch(color, isLeft = false)
+
+            val cx = size.width / 2
+            val cy = size.height / 2
+            val r = minOf(size.width, size.height) * 0.25f
+
+            drawCircle(color, r, Offset(cx, cy), style = Stroke(width = 1.5f))
+            drawOval(color, Offset(cx - r * 0.4f, cy - r), Size(r * 0.8f, r * 2), style = Stroke(width = 1f))
+            drawLine(color, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = 1f)
         }
     }
-}
-
-@Composable
-private fun CanadaCrest(color: Color) {
-    Text(
-        text = "🍁",
-        fontSize = 42.sp,
-    )
-}
-
-@Composable
-private fun KoreaCrest(color: Color, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .background(
-                brush = Brush.sweepGradient(
-                    colors = listOf(
-                        color,
-                        color.copy(alpha = 0.3f),
-                        color,
-                        color.copy(alpha = 0.3f),
-                    ),
-                ),
-                shape = CircleShape,
-            ),
-    )
-}
-
-@Composable
-private fun GenericCrest(color: Color) {
-    Icon(
-        imageVector = Icons.Default.Shield,
-        contentDescription = null,
-        tint = color,
-        modifier = Modifier.size(42.dp),
-    )
 }
 
 private fun parseHexColor(hex: String): Color {

@@ -24,6 +24,9 @@ fun PassportScreen(
     passport: Passport?,
     stamps: List<PassportStamp>,
     sdk: StampbookSdk,
+    pendingStampPlacement: PendingStampPlacement? = null,
+    onStampPlaced: ((String, Double, Double) -> Unit)? = null,
+    onCancelStampPlacement: (() -> Unit)? = null,
 ) {
     val countries = stamps.map { it.countryCode }.toSet().size
     val airports = stamps.map { it.airportIata }.toSet().size
@@ -46,12 +49,20 @@ fun PassportScreen(
         )
         Spacer(Modifier.height(12.dp))
 
-        // V1 · 3D Hardcover Spine Flip page navigation
+        // V3 · 3D Hardcover Spine Flip page navigation with free-place stamps
         PassportPageFlipScreen(
             passport = passport,
             stamps = stamps,
             sdk = sdk,
             modifier = Modifier.fillMaxSize(),
+            isStampPlacementMode = pendingStampPlacement != null,
+            stampCountryCode = pendingStampPlacement?.countryCode,
+            onStampPlaced = { pageNumber, posX, posY ->
+                pendingStampPlacement?.let { pending ->
+                    onStampPlaced?.invoke(pending.stampId, posX, posY)
+                }
+            },
+            onCancelStampPlacement = onCancelStampPlacement,
         )
     }
 }

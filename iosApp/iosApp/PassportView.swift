@@ -5,14 +5,41 @@ struct PassportView: View {
     @EnvironmentObject private var store: StampbookStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
+    private var isStampPlacementMode: Binding<Bool> {
+        Binding(
+            get: { store.pendingStampPlacement != nil },
+            set: { if !$0 { store.cancelStampPlacement() } }
+        )
+    }
+
+    private var stampCountryCode: Binding<String?> {
+        Binding(
+            get: { store.pendingStampPlacement?.countryCode },
+            set: { _ in }
+        )
+    }
+
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 header
                     .padding(.horizontal)
 
-                // V1 · 3D Hardcover Spine Flip page navigation
-                PassportPageFlipView()
+                // V3 · 3D Hardcover Spine Flip page navigation with free-place stamps
+                PassportPageFlipView(
+                    isStampPlacementMode: isStampPlacementMode,
+                    stampCountryCode: stampCountryCode,
+                    onStampPlaced: { pageNumber, posX, posY in
+                        guard let pending = store.pendingStampPlacement else { return }
+                        Task {
+                            await store.placeStamp(
+                                stampId: pending.stampId,
+                                posX: posX,
+                                posY: posY
+                            )
+                        }
+                    }
+                )
             }
             .background(Color(red: 0.91, green: 0.86, blue: 0.77))
             .navigationTitle("Passport")

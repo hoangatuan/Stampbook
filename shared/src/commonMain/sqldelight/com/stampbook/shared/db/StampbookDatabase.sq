@@ -149,6 +149,9 @@ INSERT INTO passport_stamp(
 deleteStamp:
 DELETE FROM passport_stamp WHERE id = ?;
 
+updateStampPosition:
+UPDATE passport_stamp SET pos_x = ?, pos_y = ? WHERE id = ?;
+
 deleteStampsForTicket:
 DELETE FROM passport_stamp WHERE ticket_id = ?;
 

@@ -47,6 +47,8 @@ class StampbookSdk(
 
     fun airport(iata: String): Airport? = AirportDirectory.airport(iata)
     fun airline(iata: String): Airline = AirportDirectory.airlineOrFallback(iata)
+    fun allAirports(): List<Airport> = AirportDirectory.allAirports()
+    fun allAirlines(): List<Airline> = AirportDirectory.allAirlines()
     fun searchAirports(query: String): List<Airport> = AirportDirectory.searchAirports(query)
 
     // === Nationality & Passport Cover Theming ===
@@ -152,6 +154,15 @@ class StampbookSdk(
     suspend fun deleteTicket(ticketId: String, deleteLinkedStamp: Boolean) {
         repository.deleteTicket(ticketId, deleteLinkedStamp)
     }
+
+    /** V3: Update stamp position for free-place stamps. */
+    suspend fun updateStampPosition(stampId: String, posX: Double, posY: Double) {
+        repository.updateStampPosition(stampId, posX, posY)
+    }
+
+    /** Get the stamp created for a ticket (for stamp placement mode). */
+    suspend fun getStampForTicket(ticketId: String): PassportStamp? =
+        repository.getStampForTicket(ticketId)
 
     companion object {
         fun create(driver: SqlDriver): StampbookSdk {

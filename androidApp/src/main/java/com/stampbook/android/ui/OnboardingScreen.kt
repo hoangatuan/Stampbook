@@ -1,6 +1,7 @@
 package com.stampbook.android.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,8 +28,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Create
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -251,6 +255,7 @@ private fun PassportTile(
 
     Column(
         modifier = Modifier
+            .fillMaxWidth()
             .shadow(4.dp, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(Color.White)
@@ -269,27 +274,25 @@ private fun PassportTile(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.padding(vertical = 10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .border(1.dp, goldColor, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Create,
-                        contentDescription = null,
-                        tint = goldColor,
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
+                MiniEmblem(
+                    countryCode = nationality.iso2,
+                    color = goldColor,
+                    modifier = Modifier.size(32.dp),
+                )
+                Spacer(Modifier.weight(1f))
                 Text(
                     text = "PASSPORT",
-                    fontSize = 6.sp,
+                    fontSize = 5.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = goldColor,
+                )
+                Spacer(Modifier.height(2.dp))
+                BiometricChipIcon(
+                    color = goldColor.copy(alpha = 0.7f),
+                    modifier = Modifier.size(width = 14.dp, height = 9.dp),
                 )
             }
         }
@@ -300,6 +303,7 @@ private fun PassportTile(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
                 text = flagEmoji(nationality.iso2),
@@ -312,8 +316,139 @@ private fun PassportTile(
                 fontWeight = FontWeight.Medium,
                 color = Navy,
                 maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+private fun MiniEmblem(
+    countryCode: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.border(1.dp, color, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        when (countryCode) {
+            "JP" -> MiniChrysanthemum(color = color, modifier = Modifier.size(18.dp))
+            "CH" -> MiniSwissCross(color = color, modifier = Modifier.size(18.dp))
+            "VN" -> MiniStar(color = color, modifier = Modifier.size(18.dp))
+            "US" -> MiniEagle(color = color, modifier = Modifier.size(18.dp))
+            "SG", "GB" -> MiniShieldCrown(color = color, modifier = Modifier.size(18.dp))
+            "FR" -> MiniRF(color = color)
+            else -> MiniGlobe(color = color, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun MiniChrysanthemum(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        val r = minOf(size.width, size.height) / 2 * 0.9f
+
+        for (i in 0 until 16) {
+            val angle = (i * kotlin.math.PI / 8 - kotlin.math.PI / 2).toFloat()
+            val x = cx + kotlin.math.cos(angle) * r
+            val y = cy + kotlin.math.sin(angle) * r
+            drawLine(color, Offset(cx, cy), Offset(x, y), strokeWidth = 1.5f)
+        }
+        drawCircle(color, r * 0.3f, Offset(cx, cy))
+    }
+}
+
+@Composable
+private fun MiniSwissCross(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val armW = size.width * 0.3f
+        val armH = size.height * 0.8f
+        drawRect(color, Offset((size.width - armW) / 2, (size.height - armH) / 2), androidx.compose.ui.geometry.Size(armW, armH))
+        drawRect(color, Offset((size.width - armH) / 2, (size.height - armW) / 2), androidx.compose.ui.geometry.Size(armH, armW))
+    }
+}
+
+@Composable
+private fun MiniStar(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        val outerR = minOf(size.width, size.height) / 2 * 0.9f
+        val innerR = outerR * 0.4f
+
+        val path = Path()
+        for (i in 0 until 10) {
+            val angle = (i * kotlin.math.PI / 5 - kotlin.math.PI / 2).toFloat()
+            val r = if (i % 2 == 0) outerR else innerR
+            val x = cx + kotlin.math.cos(angle) * r
+            val y = cy + kotlin.math.sin(angle) * r
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        drawPath(path, color)
+    }
+}
+
+@Composable
+private fun MiniEagle(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        drawLine(color, Offset(cx, cy * 0.6f), Offset(0f, cy * 0.2f), strokeWidth = 1.5f)
+        drawLine(color, Offset(cx, cy * 0.6f), Offset(size.width, cy * 0.2f), strokeWidth = 1.5f)
+        drawLine(color, Offset(cx, cy * 0.6f), Offset(cx, size.height * 0.9f), strokeWidth = 1.5f)
+        drawLine(color, Offset(cx, size.height * 0.9f), Offset(cx * 0.6f, size.height * 0.9f), strokeWidth = 1.5f)
+        drawLine(color, Offset(cx, size.height * 0.9f), Offset(cx * 1.4f, size.height * 0.9f), strokeWidth = 1.5f)
+    }
+}
+
+@Composable
+private fun MiniShieldCrown(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val crownPath = Path().apply {
+            moveTo(size.width * 0.1f, size.height * 0.4f)
+            lineTo(size.width * 0.3f, size.height * 0.15f)
+            lineTo(size.width * 0.5f, size.height * 0.3f)
+            lineTo(size.width * 0.7f, size.height * 0.15f)
+            lineTo(size.width * 0.9f, size.height * 0.4f)
+        }
+        drawPath(crownPath, color, style = Stroke(width = 1.5f))
+
+        val shieldPath = Path().apply {
+            moveTo(size.width * 0.2f, size.height * 0.45f)
+            lineTo(size.width * 0.2f, size.height * 0.75f)
+            quadraticTo(size.width * 0.5f, size.height, size.width * 0.8f, size.height * 0.75f)
+            lineTo(size.width * 0.8f, size.height * 0.45f)
+            close()
+        }
+        drawPath(shieldPath, color, style = Stroke(width = 1.5f))
+    }
+}
+
+@Composable
+private fun MiniRF(color: Color) {
+    Text(
+        text = "RF",
+        fontSize = 8.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Serif,
+        color = color,
+    )
+}
+
+@Composable
+private fun MiniGlobe(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2
+        val cy = size.height / 2
+        val r = minOf(size.width, size.height) / 2 * 0.9f
+
+        drawCircle(color, r, Offset(cx, cy), style = Stroke(width = 1f))
+        drawOval(color, Offset(cx - r * 0.4f, cy - r), androidx.compose.ui.geometry.Size(r * 0.8f, r * 2), style = Stroke(width = 0.5f))
+        drawLine(color, Offset(cx - r, cy), Offset(cx + r, cy), strokeWidth = 0.5f)
     }
 }
 
@@ -468,7 +603,7 @@ private fun PassportRevealStep(
             colors = ButtonDefaults.buttonColors(containerColor = Navy),
             shape = RoundedCornerShape(12.dp),
         ) {
-            Icon(Icons.Default.Create, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Sign & Issue", fontWeight = FontWeight.SemiBold)
         }

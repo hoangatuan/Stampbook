@@ -115,19 +115,24 @@ struct OnboardingView: View {
     // MARK: - Step 2: Passport Reveal
 
     private var passportRevealStep: some View {
-        ScrollView {
-            VStack(spacing: 24) {
-                passportRevealHeader
-                passportPreviewSection
-                if hasMultipleVariants {
-                    editionToggleSection
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 24) {
+                    passportRevealHeader
+                    passportPreviewSection
+                    if hasMultipleVariants {
+                        editionToggleSection
+                    }
+                    holderNameSection
+                        .id("holderName")
+                    mrzPreviewSection
+                    signAndIssueCTA
+                        .id("signIssue")
                 }
-                holderNameSection
-                mrzPreviewSection
-                signAndIssueCTA
+                .padding(.horizontal, 20)
+                .padding(.vertical, 24)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 24)
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -139,6 +144,12 @@ struct OnboardingView: View {
                     }
                     .font(.subheadline)
                     .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+                }
+            }
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 }
             }
         }
@@ -271,7 +282,6 @@ struct OnboardingView: View {
         case .vietnamGreen: return "Classic Dark Green"
         case .japanCrimson: return "10-Year Crimson"
         case .japanNavy: return "5-Year Navy"
-        default: return "Standard"
         }
     }
 }
@@ -283,6 +293,9 @@ private struct PassportTileView: View {
     let palette: PassportCoverPalette
     let onSelect: () -> Void
 
+    private var goldColor: Color { Color(hex: palette.goldFoilInk) }
+    private var leatherColor: Color { Color(hex: palette.primaryLeather) }
+
     var body: some View {
         Button(action: onSelect) {
             VStack(spacing: 8) {
@@ -290,6 +303,7 @@ private struct PassportTileView: View {
                 tileLabel
             }
             .padding(12)
+            .frame(maxWidth: .infinity)
             .background(Color.white)
             .cornerRadius(12)
             .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
@@ -299,38 +313,26 @@ private struct PassportTileView: View {
 
     private var miniPassportCover: some View {
         RoundedRectangle(cornerRadius: 6)
-            .fill(Color(hex: palette.primaryLeather))
+            .fill(leatherColor)
             .frame(width: 80, height: 110)
             .overlay(miniPassportContent)
             .shadow(color: .black.opacity(0.15), radius: 2, y: 1)
     }
 
     private var miniPassportContent: some View {
-        VStack(spacing: 4) {
-            Spacer().frame(height: 8)
-            Circle()
-                .strokeBorder(Color(hex: palette.goldFoilInk), lineWidth: 1)
-                .frame(width: 28, height: 28)
-                .overlay(miniEmblemIcon)
+        VStack(spacing: 2) {
+            Spacer().frame(height: 10)
+            MiniEmblem(countryCode: nationality.iso2, color: goldColor)
+                .frame(width: 32, height: 32)
             Spacer()
             Text("PASSPORT")
-                .font(.system(size: 6, weight: .bold))
-                .foregroundStyle(Color(hex: palette.goldFoilInk))
-            biometricIcon
+                .font(.system(size: 5.5, weight: .bold))
+                .foregroundStyle(goldColor)
+            Spacer().frame(height: 2)
+            BiometricChipSymbol(color: goldColor.opacity(0.7))
+                .frame(width: 14, height: 9)
             Spacer().frame(height: 6)
         }
-    }
-
-    private var miniEmblemIcon: some View {
-        Image(systemName: "shield.fill")
-            .font(.system(size: 12))
-            .foregroundStyle(Color(hex: palette.goldFoilInk))
-    }
-
-    private var biometricIcon: some View {
-        Image(systemName: "simcard.fill")
-            .font(.system(size: 6))
-            .foregroundStyle(Color(hex: palette.goldFoilInk).opacity(0.7))
     }
 
     private var tileLabel: some View {
@@ -341,6 +343,180 @@ private struct PassportTileView: View {
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+    }
+}
+
+// MARK: - Mini Emblem (for tile grid)
+
+private struct MiniEmblem: View {
+    let countryCode: String
+    let color: Color
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(color, lineWidth: 1)
+
+            emblemContent
+                .frame(width: 18, height: 18)
+        }
+    }
+
+    @ViewBuilder
+    private var emblemContent: some View {
+        switch countryCode {
+        case "JP":
+            MiniChrysanthemum(color: color)
+        case "CH":
+            MiniSwissCross(color: color)
+        case "VN":
+            MiniStar(color: color)
+        case "US":
+            MiniEagle(color: color)
+        case "SG", "GB":
+            MiniShieldCrown(color: color)
+        case "FR":
+            MiniRF(color: color)
+        default:
+            MiniGlobe(color: color)
+        }
+    }
+}
+
+private struct MiniChrysanthemum: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+            let radius = min(geo.size.width, geo.size.height) / 2
+
+            ZStack {
+                ForEach(0..<16, id: \.self) { i in
+                    Rectangle()
+                        .fill(color)
+                        .frame(width: radius * 0.25, height: radius * 0.8)
+                        .offset(y: -radius * 0.3)
+                        .rotationEffect(.degrees(Double(i) * 22.5))
+                }
+                Circle()
+                    .fill(color)
+                    .frame(width: radius * 0.5, height: radius * 0.5)
+            }
+        }
+    }
+}
+
+private struct MiniSwissCross: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+            let armW = w * 0.3
+            let armH = h * 0.8
+
+            ZStack {
+                Rectangle()
+                    .fill(color)
+                    .frame(width: armW, height: armH)
+                Rectangle()
+                    .fill(color)
+                    .frame(width: armH, height: armW)
+            }
+        }
+    }
+}
+
+private struct MiniStar: View {
+    let color: Color
+
+    var body: some View {
+        StarShape(points: 5, innerRatio: 0.4)
+            .fill(color)
+    }
+}
+
+private struct MiniEagle: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            Path { path in
+                let w = geo.size.width
+                let h = geo.size.height
+
+                path.move(to: CGPoint(x: w * 0.5, y: h * 0.3))
+                path.addLine(to: CGPoint(x: 0, y: h * 0.1))
+                path.move(to: CGPoint(x: w * 0.5, y: h * 0.3))
+                path.addLine(to: CGPoint(x: w, y: h * 0.1))
+                path.move(to: CGPoint(x: w * 0.5, y: h * 0.3))
+                path.addLine(to: CGPoint(x: w * 0.5, y: h * 0.9))
+                path.addLine(to: CGPoint(x: w * 0.3, y: h * 0.9))
+                path.move(to: CGPoint(x: w * 0.5, y: h * 0.9))
+                path.addLine(to: CGPoint(x: w * 0.7, y: h * 0.9))
+            }
+            .stroke(color, lineWidth: 1.5)
+        }
+    }
+}
+
+private struct MiniShieldCrown: View {
+    let color: Color
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Path { path in
+                path.move(to: CGPoint(x: 2, y: 6))
+                path.addLine(to: CGPoint(x: 5, y: 2))
+                path.addLine(to: CGPoint(x: 8, y: 5))
+                path.addLine(to: CGPoint(x: 11, y: 2))
+                path.addLine(to: CGPoint(x: 14, y: 6))
+            }
+            .stroke(color, lineWidth: 1)
+            .frame(width: 16, height: 8)
+
+            ShieldShape()
+                .stroke(color, lineWidth: 1)
+                .frame(width: 10, height: 12)
+        }
+    }
+}
+
+private struct MiniRF: View {
+    let color: Color
+
+    var body: some View {
+        Text("RF")
+            .font(.system(size: 8, weight: .bold, design: .serif))
+            .foregroundStyle(color)
+    }
+}
+
+private struct MiniGlobe: View {
+    let color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let h = geo.size.height
+
+            ZStack {
+                Circle()
+                    .stroke(color, lineWidth: 1)
+                Ellipse()
+                    .stroke(color, lineWidth: 0.5)
+                    .frame(width: w * 0.5, height: h)
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h / 2))
+                    path.addLine(to: CGPoint(x: w, y: h / 2))
+                }
+                .stroke(color, lineWidth: 0.5)
+            }
         }
     }
 }

@@ -169,6 +169,12 @@ class SqlDelightStampbookRepository(
         }
     }
 
+    override suspend fun updateStampPosition(stampId: String, posX: Double, posY: Double) {
+        withContext(Dispatchers.Default) {
+            queries.updateStampPosition(posX, posY, stampId)
+        }
+    }
+
     override suspend fun deleteStamp(id: String) {
         withContext(Dispatchers.Default) {
             queries.deleteStamp(id)
