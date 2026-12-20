@@ -5,7 +5,6 @@ import Shared
 /// Navigation controls are outside the stampable canvas area.
 struct PassportPageFlipView: View {
     @EnvironmentObject private var store: StampbookStore
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var currentPage = 0
     @State private var flipAngle: Double = 0
@@ -39,53 +38,74 @@ struct PassportPageFlipView: View {
         max(1, store.stamps.map { Int($0.pageNumber) }.max() ?? 1)
     }
 
-    private var isSpread: Bool {
-        horizontalSizeClass == .regular
+    /// Total pages including Cover (index 0) + visa pages 1...pageCount
+    private var totalPages: Int { pageCount + 1 }
+
+    /// Pages remaining ahead of the current index (for fore-edge thickness)
+    private var remainingAhead: Int {
+        max(0, totalPages - 1 - currentPage)
+    }
+
+    private var visibleRightLayers: Int {
+        min(remainingAhead, 3)
+    }
+
+    private var coverSpineColor: Color {
+        guard let passport = store.passport,
+              let code = passport.nationalityCode else {
+            return Color(red: 0.12, green: 0.16, blue: 0.27)
+        }
+        let variant = variantFromString(passport.coverVariant)
+        let palette = store.coverPalette(for: code, variant: variant)
+        return Color(hex: palette.primaryLeather)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Top navigation bar (outside canvas)
-            topNavigationBar
+            // Cancel only during stamp placement (no Previous / Cover / Next chrome)
+            if isStampPlacementMode {
+                HStack {
+                    Spacer()
+                    Button(action: { isStampPlacementMode = false; stampCountryCode = nil }) {
+                        Text("Cancel")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.red)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
 
-            // Page content (stampable canvas)
+            // Confirmation + stamp banners ABOVE the passport card (never cover VISAS / 01)
+            if isStampPlacementMode {
+                VStack(spacing: 8) {
+                    if let route = confirmationRoute {
+                        confirmationBanner(route: route)
+                    }
+                    if let country = stampCountryCode {
+                        stampPlacementBanner(country: country)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
+            }
+
+            // Passport card with physical book fore-edge layers
             GeometryReader { geometry in
                 ZStack {
                     Color(red: 0.98, green: 0.96, blue: 0.92)
-                        .ignoresSafeArea()
 
-                    if isSpread {
-                        spreadView(geometry: geometry)
-                    } else {
-                        singlePageView(geometry: geometry)
-                    }
-
-                    // Confirmation + stamp placement banners
-                    if isStampPlacementMode {
-                        VStack(spacing: 8) {
-                            if let route = confirmationRoute {
-                                confirmationBanner(route: route)
-                            }
-                            if let country = stampCountryCode {
-                                stampPlacementBanner(country: country)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        .padding(.top, 12)
-                    }
+                    singlePageView(geometry: geometry)
                 }
                 .gesture(
-                    DragGesture()
+                    DragGesture(minimumDistance: 20)
                         .onEnded { value in
-                            if !isStampPlacementMode {
-                                handleSwipe(translation: value.translation.width)
-                            }
+                            // Always allow swipe navigation (including placement mode,
+                            // except back to cover while placing)
+                            handleSwipe(translation: value.translation.width)
                         }
                 )
             }
-
-            // Bottom pager bar (outside canvas)
-            bottomPagerBar
         }
         .background(Color(red: 0.96, green: 0.94, blue: 0.90))
         .onChange(of: isStampPlacementMode) { _, newValue in
@@ -98,88 +118,6 @@ struct PassportPageFlipView: View {
                 currentPage = max(1, targetPage)
             }
         }
-    }
-
-    // MARK: - Top Navigation Bar
-
-    private var topNavigationBar: some View {
-        HStack {
-            // Previous button: allow during placement mode if page > 1 (don't go back to cover)
-            if currentPage > 0 && (!isStampPlacementMode || currentPage > 1) {
-                Button(action: {
-                    if isStampPlacementMode && currentPage == 1 { return }
-                    flipToPreviousPage()
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                        Text("Previous")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
-                }
-                .disabled(isStampPlacementMode && currentPage <= 1)
-            } else {
-                Spacer().frame(width: 100)
-            }
-
-            Spacer()
-
-            // Only show "Cover" when on cover, otherwise just subtle page dots below
-            if currentPage == 0 {
-                Text("Cover")
-                    .font(.headline)
-                    .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
-            }
-
-            Spacer()
-
-            // Next button: allow during placement mode
-            if currentPage < pageCount {
-                Button(action: flipToNextPage) {
-                    HStack(spacing: 4) {
-                        Text("Next")
-                        Image(systemName: "chevron.right")
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
-                }
-            } else {
-                Spacer().frame(width: 50)
-            }
-
-            // Cancel button during placement mode
-            if isStampPlacementMode {
-                Button(action: { isStampPlacementMode = false; stampCountryCode = nil }) {
-                    Text("Cancel")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.red)
-                }
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color(red: 0.96, green: 0.94, blue: 0.90))
-    }
-
-    // MARK: - Bottom Pager Bar
-
-    private var bottomPagerBar: some View {
-        HStack(spacing: 8) {
-            ForEach(0...pageCount, id: \.self) { page in
-                Button(action: { navigateToPage(page) }) {
-                    Circle()
-                        .fill(page == currentPage
-                              ? Color(red: 0.12, green: 0.16, blue: 0.27)
-                              : Color.gray.opacity(0.3))
-                        .frame(width: 10, height: 10)
-                }
-                // During placement mode, only disable cover (page 0)
-                .disabled(isFlipping || (isStampPlacementMode && page == 0))
-            }
-        }
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity)
-        .background(Color(red: 0.96, green: 0.94, blue: 0.90))
     }
 
     // MARK: - Banners
@@ -207,48 +145,70 @@ struct PassportPageFlipView: View {
         .shadow(radius: 4)
     }
 
-    // MARK: - Single Page View (clean — no stacked pages behind)
+    // MARK: - Single Page View with Physical Book Fore-Edge
 
     private func singlePageView(geometry: GeometryProxy) -> some View {
-        let pageWidth = min(geometry.size.width - 32, 360)
+        // Horizontal padding so +6pt fore-edge layers never clip the screen edge
+        let pageWidth = min(geometry.size.width - 48, 360)
         let pageHeight = pageWidth * 1.4
         let destinationPage = isFlipping
             ? (currentPage + flipDirection).clamped(to: 0...pageCount)
             : currentPage
 
-        return ZStack {
-            // Destination page mounted underneath throughout the flip (zero blank frames)
-            frontPageContent(page: destinationPage, width: pageWidth, height: pageHeight, geometry: geometry)
+        return ZStack(alignment: .center) {
+            // Right fore-edge paper layers (behind active card)
+            foreEdgeLayers(pageWidth: pageWidth, pageHeight: pageHeight)
 
-            // Outgoing page rotates away from the leading spine
-            if isFlipping {
-                frontPageContent(page: currentPage, width: pageWidth, height: pageHeight, geometry: geometry)
-                    .rotation3DEffect(
-                        .degrees(flipAngle),
-                        axis: (x: 0, y: 1, z: 0),
-                        anchor: .leading,
-                        anchorZ: 0,
-                        perspective: 0.5
+            // Left closed-cover spine when past Cover
+            if currentPage > 0 {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(coverSpineColor.opacity(0.85))
+                    .frame(width: 3, height: pageHeight - 6)
+                    .offset(x: -(pageWidth / 2) - 2)
+            }
+
+            // Active passport card (destination underneath for seamless flip)
+            ZStack {
+                frontPageContent(page: destinationPage, width: pageWidth, height: pageHeight, geometry: geometry)
+
+                if isFlipping {
+                    frontPageContent(page: currentPage, width: pageWidth, height: pageHeight, geometry: geometry)
+                        .rotation3DEffect(
+                            .degrees(flipAngle),
+                            axis: (x: 0, y: 1, z: 0),
+                            anchor: .leading,
+                            anchorZ: 0,
+                            perspective: 0.5
+                        )
+                        .opacity(abs(flipAngle) > 90 ? 0 : 1)
+                }
+            }
+            .frame(width: pageWidth, height: pageHeight)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// Physical book fore-edge thickness on the right (`min(remainingAhead, 3)` layers)
+    private func foreEdgeLayers(pageWidth: CGFloat, pageHeight: CGFloat) -> some View {
+        let layers: [(offset: CGFloat, inset: CGFloat, fill: Color, border: Color)] = [
+            (2, 2, Color(hex: "#FAF7ED"), Color(hex: "#DDD5C4")),
+            (4, 4, Color(hex: "#F5EFE1"), Color(hex: "#D5CCB8")),
+            (6, 6, Color(hex: "#EDE5D4"), Color(hex: "#CFC5B0")),
+        ]
+
+        return ZStack {
+            ForEach(0..<visibleRightLayers, id: \.self) { index in
+                let layer = layers[index]
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(layer.fill)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(layer.border, lineWidth: 0.5)
                     )
-                    .opacity(abs(flipAngle) > 90 ? 0 : 1)
+                    .frame(width: pageWidth, height: pageHeight - layer.inset * 2)
+                    .offset(x: layer.offset)
             }
         }
-        .frame(width: pageWidth, height: pageHeight)
-    }
-
-    // MARK: - Spread View: also single clean page (no stacked edges)
-
-    private func spreadView(geometry: GeometryProxy) -> some View {
-        // Always render one clean page — no previous/stacked page peeking out
-        singlePageView(geometry: geometry)
-    }
-
-    private func spineStitchOverlay(height: CGFloat) -> some View {
-        Path { path in
-            path.move(to: CGPoint(x: 4, y: 0))
-            path.addLine(to: CGPoint(x: 4, y: height))
-        }
-        .stroke(Color(red: 0.75, green: 0.70, blue: 0.60), style: StrokeStyle(lineWidth: 1, dash: [6, 4]))
     }
 
     // MARK: - Page Content
@@ -458,15 +418,6 @@ struct PassportPageFlipView: View {
 
     // MARK: - Navigation
 
-    private func navigateToPage(_ page: Int) {
-        guard !isFlipping, page != currentPage else { return }
-        if page > currentPage {
-            flipToNextPage()
-        } else {
-            flipToPreviousPage()
-        }
-    }
-
     private func flipToNextPage() {
         guard !isFlipping, currentPage < pageCount else { return }
         flipDirection = 1
@@ -504,9 +455,11 @@ struct PassportPageFlipView: View {
     }
 
     private func handleSwipe(translation: CGFloat) {
-        if translation < -50 {
+        if translation < -40 {
             flipToNextPage()
-        } else if translation > 50 {
+        } else if translation > 40 {
+            // In stamp placement mode, don't swipe back to cover
+            if isStampPlacementMode && currentPage <= 1 { return }
             flipToPreviousPage()
         }
     }
