@@ -151,7 +151,7 @@ struct PassportPageFlipView: View {
             if let passport = store.passport,
                let nationalityCode = passport.nationalityCode,
                let nationality = store.nationality(iso2: nationalityCode) {
-                let variant = PassportCoverVariant.companion.valueOf(name: passport.coverVariant ?? "STANDARD") ?? .standard
+                let variant = variantFromString(passport.coverVariant)
                 AuthenticPassportCoverView(
                     nationality: nationality,
                     variant: variant,
@@ -323,6 +323,14 @@ struct PassportPageFlipView: View {
             flipToNextPage()
         } else if translation > 50 {
             flipToPreviousPage()
+        }
+    }
+
+    private func variantFromString(_ name: String?) -> PassportCoverVariant {
+        switch name?.uppercased() {
+        case "VIETNAM_NAVY": return .vietnamNavy
+        case "VIETNAM_GREEN": return .vietnamGreen
+        default: return .standard
         }
     }
 }

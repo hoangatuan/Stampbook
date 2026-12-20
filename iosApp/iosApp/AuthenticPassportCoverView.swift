@@ -10,7 +10,7 @@ struct AuthenticPassportCoverView: View {
     private var palette: PassportCoverPalette {
         nationality.variants.first { $0.variant == variant }?.palette
             ?? nationality.variants.first?.palette
-            ?? PassportCoverPalette.companion.NAVY_DEFAULT
+            ?? PassportCoverPalette(primaryLeather: "#1A2B4C", darkerEdge: "#0F1A2E", goldFoilInk: "#C9A227")
     }
 
     private var leatherColor: Color { Color(hex: palette.primaryLeather) }
