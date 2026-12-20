@@ -366,8 +366,11 @@ struct PassportPageFlipView: View {
 
             // Waiting-to-tap hint on the active visible page
             if isStampPlacementMode && page == currentPage && awaitingTap && !isFlipping {
-                waitingToTapHint(in: CGSize(width: width, height: height))
-                    .allowsHitTesting(false)
+                waitingToTapHint(
+                    in: CGSize(width: width, height: height),
+                    pageStamps: pageStamps.filter { $0.id != pendingStampId }
+                )
+                .allowsHitTesting(false)
             }
 
             // Landing spring for newly placed stamp
@@ -387,10 +390,31 @@ struct PassportPageFlipView: View {
         }
     }
 
-    private func waitingToTapHint(in size: CGSize) -> some View {
+    /// Pick the candidate that maximizes minimum distance to existing stamps.
+    private func openHintPosition(stamps: [PassportStamp], size: CGSize) -> CGPoint {
+        let candidates: [(CGFloat, CGFloat)] = [
+            (0.72, 0.28), (0.72, 0.68), (0.28, 0.28), (0.28, 0.68),
+        ]
+        let occupied = stamps.map {
+            CGPoint(x: CGFloat($0.posX) * size.width, y: CGFloat($0.posY) * size.height)
+        }
+        var best = candidates[0]
+        var bestScore = -CGFloat.greatestFiniteMagnitude
+        for c in candidates {
+            let pt = CGPoint(x: c.0 * size.width, y: c.1 * size.height)
+            let minDist = occupied.map { hypot($0.x - pt.x, $0.y - pt.y) }.min()
+                ?? CGFloat.greatestFiniteMagnitude
+            if minDist > bestScore {
+                bestScore = minDist
+                best = c
+            }
+        }
+        return CGPoint(x: best.0 * size.width, y: best.1 * size.height)
+    }
+
+    private func waitingToTapHint(in size: CGSize, pageStamps: [PassportStamp]) -> some View {
         let dest = stampCountryCode ?? pendingStamp?.countryCode ?? "••"
-        let hintX = size.width * 0.62
-        let hintY = size.height * 0.55
+        let pos = openHintPosition(stamps: pageStamps, size: size)
 
         return ZStack {
             Circle()
@@ -401,17 +425,21 @@ struct PassportPageFlipView: View {
                 .frame(width: 118, height: 118)
                 .scaleEffect(pulse ? 1.04 : 0.96)
 
-            VStack(spacing: 4) {
+            VStack(spacing: 3) {
                 Text("◉")
-                    .font(.system(size: 14))
+                    .font(.system(size: 13))
                     .foregroundStyle(Color(hex: "#C9A227").opacity(0.9))
-                Text("Tap anywhere to stamp")
+                Text("Tap anywhere\nto stamp")
                     .font(.system(size: 10, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
                     .foregroundStyle(Color(hex: "#5A5346"))
+                    .padding(.horizontal, 12)
                 Text("· \(dest) ·")
                     .font(.system(size: 11, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color(hex: "#162646"))
             }
+            .frame(width: 100)
 
             if let stamp = pendingStamp {
                 IllustratedStampBadge(stamp: stamp)
@@ -420,7 +448,7 @@ struct PassportPageFlipView: View {
                     .offset(y: ghostBob - 52)
             }
         }
-        .position(x: hintX, y: hintY)
+        .position(x: pos.x, y: pos.y)
     }
 
     private func landingStampOverlay(in size: CGSize) -> some View {

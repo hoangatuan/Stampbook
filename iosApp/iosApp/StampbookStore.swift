@@ -131,7 +131,7 @@ final class StampbookStore: ObservableObject {
                         stampId: stamp.id,
                         countryCode: stamp.countryCode,
                         countryName: stamp.countryName,
-                        pageNumber: Int(stamp.pageNumber),
+                        pageNumber: Self.swiftInt(stamp.pageNumber),
                         originIata: originIata,
                         destinationIata: destinationIata
                     )
@@ -155,7 +155,7 @@ final class StampbookStore: ObservableObject {
         do {
             try await sdk.placeStampOnPage(
                 stampId: stampId,
-                pageNumber: Int32(pageNumber),
+                pageNumber: KotlinInt(int: Int32(pageNumber)),
                 posX: posX,
                 posY: posY
             )
@@ -169,7 +169,7 @@ final class StampbookStore: ObservableObject {
     func addVisaPage() async -> Int {
         do {
             let page = try await sdk.addVisaPage()
-            return Int(page)
+            return Self.swiftInt(page)
         } catch {
             message = error.localizedDescription
             return passportVisaPageCount
@@ -178,9 +178,18 @@ final class StampbookStore: ObservableObject {
 
     /// Effective visa page count (persisted + stamped).
     var passportVisaPageCount: Int {
-        let stamped = stamps.map { Int($0.pageNumber) }.max() ?? 0
-        let persisted = Int(passport?.visaPageCount ?? 1)
+        let stamped = stamps.map { Self.swiftInt($0.pageNumber) }.max() ?? 0
+        let persisted = Self.swiftInt(passport?.visaPageCount ?? 1)
         return max(persisted, stamped, 1)
+    }
+
+    /// Avoid deprecated `Int(_: KotlinInt)` / `Int32` bridges — use NSNumber / KotlinInt(int:).
+    private static func swiftInt(_ value: Int32) -> Int {
+        Int(truncating: NSNumber(value: value))
+    }
+
+    private static func swiftInt(_ value: KotlinInt) -> Int {
+        Int(truncating: NSNumber(value: value.intValue))
     }
 
     /// Cancel pending stamp placement without placing.

@@ -1,6 +1,8 @@
 package com.stampbook.android.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -15,6 +17,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.stampbook.shared.StampbookSdk
@@ -104,7 +108,7 @@ fun StampbookApp(sdk: StampbookSdk) {
                         }
                     }
                 },
-                // Hide bottom tab bar completely during stamp placement (~80dp freed)
+                // Hide bottom Passport/Tickets bar completely during stamp placement
                 bottomBar = {
                     if (pendingStampPlacement == null) {
                         NavigationBar(containerColor = Navy) {
@@ -123,11 +127,21 @@ fun StampbookApp(sdk: StampbookSdk) {
                         }
                     }
                 },
+                contentWindowInsets = if (pendingStampPlacement != null) {
+                    WindowInsets(0, 0, 0, 0)
+                } else {
+                    ScaffoldDefaults.contentWindowInsets
+                },
             ) { padding ->
+                val contentPadding = if (pendingStampPlacement != null) {
+                    PaddingValues(0.dp)
+                } else {
+                    padding
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(padding),
+                        .padding(contentPadding),
                 ) {
                     if (tab == 0) {
                         PassportScreen(

@@ -821,11 +821,16 @@ private fun PassportPageContent(
             }
         }
 
-        // Waiting-to-tap: pulsing dashed ring + floating ghost stamp (lower-right open spot)
+        // Waiting-to-tap: pulsing dashed ring + floating ghost in an open spot
         if (isStampPlacementMode && awaitingTap && !showLanding) {
             val dest = stampCountryCode ?: pendingStamp?.countryCode ?: "••"
-            val hintX = (pageW * 0.62f).roundToInt()
-            val hintY = (pageH * 0.55f).roundToInt()
+            val (hintXf, hintYf) = openHintPosition(
+                stamps = visibleStamps,
+                pageW = pageW,
+                pageH = pageH,
+            )
+            val hintX = hintXf.roundToInt()
+            val hintY = hintYf.roundToInt()
             Box(
                 modifier = Modifier
                     .offset {
@@ -844,13 +849,21 @@ private fun PassportPageContent(
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("◉", fontSize = 14.sp, color = Gold.copy(alpha = 0.9f))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(100.dp)
+                        .padding(horizontal = 12.dp),
+                ) {
+                    Text("◉", fontSize = 13.sp, color = Gold.copy(alpha = 0.9f))
                     Text(
-                        text = "Tap anywhere to stamp",
+                        text = "Tap anywhere\nto stamp",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MutedText,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        lineHeight = 12.sp,
                     )
                     Text(
                         text = "· $dest ·",
@@ -896,6 +909,36 @@ private fun PassportPageContent(
             }
         }
     }
+}
+
+/** Pick the candidate that maximizes minimum distance to existing stamps. */
+private fun openHintPosition(
+    stamps: List<PassportStamp>,
+    pageW: Float,
+    pageH: Float,
+): Pair<Float, Float> {
+    val candidates = listOf(
+        0.72f to 0.28f,
+        0.72f to 0.68f,
+        0.28f to 0.28f,
+        0.28f to 0.68f,
+    )
+    var best = candidates.first()
+    var bestScore = Float.NEGATIVE_INFINITY
+    for ((nx, ny) in candidates) {
+        val x = nx * pageW
+        val y = ny * pageH
+        val minDist = stamps.minOfOrNull { stamp ->
+            val dx = (stamp.posX.toFloat() * pageW) - x
+            val dy = (stamp.posY.toFloat() * pageH) - y
+            kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        } ?: Float.POSITIVE_INFINITY
+        if (minDist > bestScore) {
+            bestScore = minDist
+            best = nx to ny
+        }
+    }
+    return (best.first * pageW) to (best.second * pageH)
 }
 
 private data class ForeEdgeSpec(

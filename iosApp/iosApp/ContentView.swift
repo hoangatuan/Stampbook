@@ -6,31 +6,42 @@ struct ContentView: View {
     @State private var showOnboarding = false
     @State private var selectedTab = 0
 
+    private var isStampPlacementMode: Bool {
+        store.pendingStampPlacement != nil
+    }
+
     var body: some View {
-        TabView(selection: $selectedTab) {
-            PassportView()
-                .tabItem { Label("Passport", systemImage: "book.closed") }
-                .tag(0)
-            TicketBoxView()
-                .tabItem { Label("Tickets", systemImage: "airplane") }
-                .tag(1)
-        }
-        // Hide tab bar during stamp placement to free vertical space
-        .toolbar(store.pendingStampPlacement == nil ? .visible : .hidden, for: .tabBar)
-        .overlay(alignment: .bottom) {
-            if store.pendingStampPlacement == nil {
-                Button {
-                    showAdd = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.title.weight(.semibold))
-                        .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
-                        .frame(width: 58, height: 58)
-                        .background(Color(red: 0.79, green: 0.64, blue: 0.15), in: Circle())
-                        .shadow(radius: 4, y: 2)
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                Group {
+                    switch selectedTab {
+                    case 0:
+                        PassportView()
+                    default:
+                        TicketBoxView()
+                    }
                 }
-                .padding(.bottom, 28)
-                .accessibilityLabel("Add boarding pass")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if !isStampPlacementMode {
+                    Button {
+                        showAdd = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.title.weight(.semibold))
+                            .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
+                            .frame(width: 58, height: 58)
+                            .background(Color(red: 0.79, green: 0.64, blue: 0.15), in: Circle())
+                            .shadow(radius: 4, y: 2)
+                    }
+                    .padding(.bottom, 16)
+                    .accessibilityLabel("Add boarding pass")
+                }
+            }
+
+            // Custom tab bar — fully removed in stamp placement (toolbar API does not hide it)
+            if !isStampPlacementMode {
+                customTabBar
             }
         }
         .sheet(isPresented: $showAdd) {
@@ -61,5 +72,40 @@ struct ContentView: View {
         } message: {
             Text(store.message ?? "")
         }
+    }
+
+    private var customTabBar: some View {
+        HStack(spacing: 0) {
+            tabButton(title: "Passport", systemImage: "book.closed", tag: 0)
+            tabButton(title: "Tickets", systemImage: "airplane", tag: 1)
+        }
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .background(
+            Color(red: 0.12, green: 0.16, blue: 0.27)
+                .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private func tabButton(title: String, systemImage: String, tag: Int) -> some View {
+        Button {
+            selectedTab = tag
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 20, weight: .medium))
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+            }
+            .foregroundStyle(
+                selectedTab == tag
+                    ? Color(red: 0.79, green: 0.64, blue: 0.15)
+                    : Color.white.opacity(0.55)
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
