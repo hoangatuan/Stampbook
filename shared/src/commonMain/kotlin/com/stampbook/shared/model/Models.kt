@@ -31,6 +31,8 @@ data class Passport(
     val holderName: String?,
     /** V2: Cover variant for multi-variant countries (e.g., "VIETNAM_NAVY"). */
     val coverVariant: String?,
+    /** V4: Number of visa pages (not including Cover). At least 1. */
+    val visaPageCount: Int = 1,
 )
 
 data class FlightTicket(

@@ -172,6 +172,38 @@ class SqlDelightRepositoryTest {
     }
 
     @Test
+    fun placeStampOnPageUpdatesPageSlotAndPosition() = runTest {
+        val sdk = createInMemoryStampbookSdk()
+        sdk.bootstrap()
+        val collected = assertIs<ImportOutcome.Collected>(sdk.importSample("sin-nrt"))
+        val stamp = collected.stamps.single()
+
+        // Create a blank second page, then place the stamp there
+        val newPage = sdk.addVisaPage()
+        assertEquals(2, newPage)
+        assertEquals(2, sdk.effectiveVisaPageCount())
+
+        sdk.placeStampOnPage(stamp.id, pageNumber = 2, posX = 0.33, posY = 0.66)
+        val placed = sdk.repository.observeStamps().first().single()
+        assertEquals(2, placed.pageNumber)
+        assertEquals(0, placed.slotIndex)
+        assertEquals(0.33, placed.posX, 0.0001)
+        assertEquals(0.66, placed.posY, 0.0001)
+        assertEquals(2, sdk.repository.getPassport()!!.visaPageCount)
+    }
+
+    @Test
+    fun addVisaPagePersistsBlankPageCount() = runTest {
+        val sdk = createInMemoryStampbookSdk()
+        sdk.bootstrap()
+        assertEquals(1, sdk.effectiveVisaPageCount())
+        assertEquals(2, sdk.addVisaPage())
+        assertEquals(3, sdk.addVisaPage())
+        assertEquals(3, sdk.repository.getPassport()!!.visaPageCount)
+        assertEquals(3, sdk.effectiveVisaPageCount())
+    }
+
+    @Test
     fun importManualWithAirlineButNoFlightNumber() = runTest {
         val sdk = createInMemoryStampbookSdk()
         sdk.bootstrap()

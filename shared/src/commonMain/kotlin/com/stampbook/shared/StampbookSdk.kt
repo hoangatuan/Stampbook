@@ -9,6 +9,7 @@ import com.stampbook.shared.directory.NationalityCatalog
 import com.stampbook.shared.domain.Ids
 import com.stampbook.shared.domain.ImportBoardingPassUseCase
 import com.stampbook.shared.domain.ImportOutcome
+import com.stampbook.shared.domain.StampMintService
 import com.stampbook.shared.domain.SystemEpochClock
 import com.stampbook.shared.model.Airline
 import com.stampbook.shared.model.AirlineLiveryCatalog
@@ -158,6 +159,38 @@ class StampbookSdk(
     /** V3: Update stamp position for free-place stamps. */
     suspend fun updateStampPosition(stampId: String, posX: Double, posY: Double) {
         repository.updateStampPosition(stampId, posX, posY)
+    }
+
+    /**
+     * V3 Free-Place: place a stamp on the currently visible visa page.
+     * Updates page number + free slot + normalized position together.
+     */
+    suspend fun placeStampOnPage(stampId: String, pageNumber: Int, posX: Double, posY: Double) {
+        val page = pageNumber.coerceAtLeast(1)
+        val existing = repository.listStamps().filter { it.id != stampId }
+        val slot = StampMintService().nextSlotOnPage(existing, page)
+        repository.updateStampPlacement(stampId, page, slot, posX, posY)
+        // Ensure visa page count covers this page
+        val passport = repository.getPassport() ?: return
+        if (page > passport.visaPageCount) {
+            repository.updateVisaPageCount(passport.id, page)
+        }
+    }
+
+    /** Add a blank visa page and return the new page number. */
+    suspend fun addVisaPage(): Int {
+        val passport = repository.getPassport() ?: return 1
+        val maxStamped = repository.listStamps().maxOfOrNull { it.pageNumber } ?: 0
+        val next = maxOf(passport.visaPageCount, maxStamped) + 1
+        repository.updateVisaPageCount(passport.id, next)
+        return next
+    }
+
+    /** Effective visa page count (max of persisted count and highest stamped page). */
+    suspend fun effectiveVisaPageCount(): Int {
+        val passport = repository.getPassport()
+        val maxStamped = repository.listStamps().maxOfOrNull { it.pageNumber } ?: 0
+        return maxOf(passport?.visaPageCount ?: 1, maxStamped, 1)
     }
 
     /** Get the stamp created for a ticket (for stamp placement mode). */

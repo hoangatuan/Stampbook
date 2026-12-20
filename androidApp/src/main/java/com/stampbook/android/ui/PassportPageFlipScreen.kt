@@ -1,10 +1,17 @@
 package com.stampbook.android.ui
 
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -23,11 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.TouchApp
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,44 +38,53 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlin.random.Random
 import com.stampbook.shared.StampbookSdk
-import com.stampbook.shared.model.NationalityEntry
 import com.stampbook.shared.model.Passport
-import com.stampbook.shared.model.PassportCoverPalette
 import com.stampbook.shared.model.PassportCoverVariant
 import com.stampbook.shared.model.PassportStamp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF1F2A44)
-private val PagePaper = Color(0xFFFAF6EC)
-private val GuillocheGray = Color(0xFFE6E0D0)
 private val PaperBg = Color(0xFFF6F0E4)
+private val Gold = Color(0xFFC9A227)
+private val MutedText = Color(0xFF5A5346)
 
 /**
- * V3 · 3D Hardcover Spine Flip passport with navigation outside canvas and stamp placement mode.
+ * V3 · 3D Hardcover Spine Flip passport with focused stamp placement mode.
  */
 @Composable
 fun PassportPageFlipScreen(
     passport: Passport?,
     stamps: List<PassportStamp>,
     sdk: StampbookSdk,
+    pageCount: Int = maxOf(1, stamps.maxOfOrNull { it.pageNumber } ?: 1),
     isStampPlacementMode: Boolean = false,
     stampCountryCode: String? = null,
     pendingStampId: String? = null,
@@ -80,16 +92,31 @@ fun PassportPageFlipScreen(
     confirmationRoute: String? = null,
     onStampPlaced: ((Int, Double, Double) -> Unit)? = null,
     onCancelStampPlacement: (() -> Unit)? = null,
+    onAddVisaPage: (((Int) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val pageCount = maxOf(1, stamps.maxOfOrNull { it.pageNumber } ?: 1)
     val totalPages = pageCount + 1 // Cover + visa pages
     var currentPage by remember { mutableIntStateOf(0) }
-    var flipAngle by remember { mutableFloatStateOf(0f) }
+    val flipAngle = remember { Animatable(0f) }
     var isFlipping by remember { mutableStateOf(false) }
+    /** +1 forward, -1 backward */
+    var flipDirection by remember { mutableIntStateOf(0) }
+    var awaitingTap by remember { mutableStateOf(true) }
+    var showLanding by remember { mutableStateOf(false) }
+    var landingScale by remember { mutableFloatStateOf(1.25f) }
+    var landingX by remember { mutableFloatStateOf(0f) }
+    var landingY by remember { mutableFloatStateOf(0f) }
+    var pendingPlace by remember { mutableStateOf<Triple<Int, Double, Double>?>(null) }
+    val scope = rememberCoroutineScope()
 
     val remainingAhead = maxOf(0, totalPages - 1 - currentPage)
     val visibleRightLayers = minOf(remainingAhead, 3)
+
+    val stampsOnCurrent = stamps.count {
+        it.pageNumber == currentPage && it.id != pendingStampId
+    }
+    val canAddNewPage = currentPage == pageCount && stampsOnCurrent >= 1 && currentPage > 0
+    val pendingStamp = stamps.firstOrNull { it.id == pendingStampId }
 
     val coverSpineColor = remember(passport) {
         val code = passport?.nationalityCode
@@ -102,26 +129,72 @@ fun PassportPageFlipScreen(
         }
     }
 
-    val animatedAngle by animateFloatAsState(
-        targetValue = flipAngle,
-        animationSpec = tween(durationMillis = 400),
-        label = "flip-angle",
-        finishedListener = {
-            if (isFlipping) {
-                when {
-                    flipAngle < 0f && currentPage < pageCount -> currentPage++
-                    flipAngle > 0f && currentPage > 0 -> currentPage--
-                }
-                flipAngle = 0f
-                isFlipping = false
-            }
-        },
+    val animatedLandingScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = landingScale,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 400f),
+        label = "landing-scale",
     )
 
-    // Auto-flip to target page when placement mode becomes active
     LaunchedEffect(isStampPlacementMode) {
-        if (isStampPlacementMode && currentPage == 0) {
-            currentPage = maxOf(1, targetPage)
+        if (isStampPlacementMode) {
+            if (currentPage == 0) {
+                currentPage = maxOf(1, minOf(targetPage, pageCount))
+            }
+            awaitingTap = true
+            showLanding = false
+            pendingPlace = null
+        }
+    }
+
+    fun flipForward() {
+        if (isFlipping || currentPage >= pageCount) return
+        scope.launch {
+            flipDirection = 1
+            isFlipping = true
+            flipAngle.snapTo(0f)
+            flipAngle.animateTo(-90f, tween(400))
+            currentPage += 1
+            flipAngle.snapTo(0f)
+            isFlipping = false
+            flipDirection = 0
+        }
+    }
+
+    fun flipBackward() {
+        if (isFlipping || currentPage <= 0) return
+        if (isStampPlacementMode && currentPage <= 1) return
+        scope.launch {
+            flipDirection = -1
+            isFlipping = true
+            // Exact inverse: previous page starts at -90° and sweeps to 0°
+            flipAngle.snapTo(-90f)
+            flipAngle.animateTo(0f, tween(400))
+            currentPage -= 1
+            flipAngle.snapTo(0f)
+            isFlipping = false
+            flipDirection = 0
+        }
+    }
+
+    fun flipToPage(page: Int) {
+        val target = maxOf(0, page)
+        if (target == currentPage) return
+        when {
+            target == currentPage + 1 -> {
+                // Don't rely on pageCount (passport flow may lag one frame after addVisaPage)
+                scope.launch {
+                    flipDirection = 1
+                    isFlipping = true
+                    flipAngle.snapTo(0f)
+                    flipAngle.animateTo(-90f, tween(400))
+                    currentPage = target
+                    flipAngle.snapTo(0f)
+                    isFlipping = false
+                    flipDirection = 0
+                }
+            }
+            target == currentPage - 1 -> flipBackward()
+            else -> currentPage = target
         }
     }
 
@@ -130,62 +203,73 @@ fun PassportPageFlipScreen(
             .fillMaxSize()
             .background(PaperBg),
     ) {
-        // Cancel only during stamp placement (no Previous / Cover / Next chrome)
-        if (isStampPlacementMode && onCancelStampPlacement != null) {
+        if (isStampPlacementMode) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.End,
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onCancelStampPlacement) {
-                    Text("Cancel", color = Color.Red, fontSize = 14.sp)
+                Text(
+                    text = "Stamp your passport",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif,
+                    color = Color(0xFF1A1D24),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Cancel",
+                    color = Color.Red,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.clickable {
+                        awaitingTap = true
+                        showLanding = false
+                        onCancelStampPlacement?.invoke()
+                    },
+                )
+            }
+
+            confirmationRoute?.let { route ->
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Boarding pass added to Tickets · $route",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .background(Color(0xFF2E8B57), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
                 }
+                Spacer(Modifier.height(10.dp))
             }
         }
 
-        // Confirmation + stamp banners ABOVE the passport card (never cover VISAS / 01)
-        if (isStampPlacementMode) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                confirmationRoute?.let { ConfirmationBanner(route = it) }
-                stampCountryCode?.let { StampPlacementBanner(country = it) }
-            }
-        }
-
-        // Passport card with physical book fore-edge layers
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .pointerInput(isStampPlacementMode, currentPage, pageCount) {
+                .pointerInput(isStampPlacementMode, currentPage, pageCount, isFlipping) {
+                    var totalDrag = 0f
                     detectHorizontalDragGestures(
+                        onDragStart = { totalDrag = 0f },
                         onDragEnd = {
                             if (isFlipping) return@detectHorizontalDragGestures
                             when {
-                                flipAngle < -30f && currentPage < pageCount -> {
-                                    isFlipping = true
-                                    flipAngle = -180f
-                                }
-                                flipAngle > 30f && currentPage > 0 &&
-                                    !(isStampPlacementMode && currentPage <= 1) -> {
-                                    isFlipping = true
-                                    flipAngle = 180f
-                                }
-                                else -> flipAngle = 0f
+                                totalDrag < -40f -> flipForward()
+                                totalDrag > 40f -> flipBackward()
                             }
+                            totalDrag = 0f
                         },
-                    ) { _, dragAmount ->
-                        if (!isFlipping) {
-                            flipAngle = (flipAngle + dragAmount * 0.3f).coerceIn(-90f, 90f)
-                        }
-                    }
+                        onHorizontalDrag = { _, dragAmount ->
+                            totalDrag += dragAmount
+                        },
+                    )
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -194,52 +278,93 @@ fun PassportPageFlipScreen(
                 stamps = stamps,
                 sdk = sdk,
                 currentPage = currentPage,
-                animatedAngle = animatedAngle,
+                animatedAngle = flipAngle.value,
+                flipDirection = flipDirection,
+                isFlipping = isFlipping,
                 pendingStampId = pendingStampId,
+                pendingStamp = pendingStamp,
                 isStampPlacementMode = isStampPlacementMode,
+                stampCountryCode = stampCountryCode,
+                awaitingTap = awaitingTap,
+                showLanding = showLanding,
+                landingScale = animatedLandingScale,
+                landingX = landingX,
+                landingY = landingY,
                 visibleRightLayers = visibleRightLayers,
                 coverSpineColor = coverSpineColor,
-                onStampPlaced = onStampPlaced,
+                onStampTap = { page, xPx, yPx, pageW, pageH ->
+                    if (!awaitingTap || page != currentPage || page <= 0) return@SinglePageLayout
+                    val margin = 0.1
+                    val posX = (xPx / pageW).toDouble().coerceIn(margin, 1.0 - margin)
+                    val posY = (yPx / pageH).toDouble().coerceIn(margin, 1.0 - margin)
+                    awaitingTap = false
+                    landingX = xPx
+                    landingY = yPx
+                    landingScale = 1.25f
+                    showLanding = true
+                    landingScale = 1.0f
+                    pendingPlace = Triple(page, posX, posY)
+                },
             )
         }
+
+        if (isStampPlacementMode) {
+            val city = pendingStamp?.cityName ?: stampCountryCode ?: "here"
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Tap anywhere on the page to stamp $city",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MutedText,
+                )
+                if (canAddNewPage) {
+                    NewPagePill {
+                        onAddVisaPage?.invoke { page -> flipToPage(page) }
+                    }
+                }
+            }
+        } else if (canAddNewPage) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                NewPagePill {
+                    onAddVisaPage?.invoke { page -> flipToPage(page) }
+                }
+            }
+        }
+    }
+
+    // After landing spring, persist placement and exit mode
+    LaunchedEffect(pendingPlace) {
+        val place = pendingPlace ?: return@LaunchedEffect
+        delay(350)
+        onStampPlaced?.invoke(place.first, place.second, place.third)
+        showLanding = false
+        pendingPlace = null
     }
 }
 
 @Composable
-private fun ConfirmationBanner(route: String) {
+private fun NewPagePill(onClick: () -> Unit) {
     Text(
-        text = "Boarding pass added to Tickets · $route",
-        color = Color.White,
+        text = "+ New page",
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
+        color = Color(0xFF162646),
         modifier = Modifier
-            .background(Color(0xFF2E8B57), RoundedCornerShape(20.dp))
+            .border(1.5.dp, Gold, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
-}
-
-@Composable
-private fun StampPlacementBanner(country: String, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .background(Navy.copy(alpha = 0.9f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Default.TouchApp,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = "Tap anywhere on the page to stamp $country",
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
 }
 
 @Composable
@@ -249,37 +374,43 @@ private fun SinglePageLayout(
     sdk: StampbookSdk,
     currentPage: Int,
     animatedAngle: Float,
+    flipDirection: Int,
+    isFlipping: Boolean,
     pendingStampId: String?,
+    pendingStamp: PassportStamp?,
     isStampPlacementMode: Boolean,
+    stampCountryCode: String?,
+    awaitingTap: Boolean,
+    showLanding: Boolean,
+    landingScale: Float,
+    landingX: Float,
+    landingY: Float,
     visibleRightLayers: Int,
     coverSpineColor: Color,
-    onStampPlaced: ((Int, Double, Double) -> Unit)?,
+    onStampTap: (page: Int, xPx: Float, yPx: Float, pageW: Float, pageH: Float) -> Unit,
 ) {
+    val view = LocalView.current
+    val density = LocalDensity.current
+
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        // Horizontal padding so +6pt fore-edge layers never clip the screen edge
+        // 24dp each side so +12dp fore-edge never clips
         val pageWidth = minOf(maxWidth - 48.dp, 360.dp)
         val pageHeight = pageWidth * 1.4f
-        val flipping = animatedAngle != 0f
-        val destinationPage = when {
-            animatedAngle < -45f -> currentPage + 1
-            animatedAngle > 45f -> maxOf(0, currentPage - 1)
-            else -> currentPage
-        }
+        val destinationPage = (currentPage + flipDirection).coerceIn(0, Int.MAX_VALUE)
 
         val foreEdgeSpecs = listOf(
-            ForeEdgeSpec(2.dp, 2.dp, Color(0xFFFAF7ED), Color(0xFFDDD5C4)),
-            ForeEdgeSpec(4.dp, 4.dp, Color(0xFFF5EFE1), Color(0xFFD5CCB8)),
-            ForeEdgeSpec(6.dp, 6.dp, Color(0xFFEDE5D4), Color(0xFFCFC5B0)),
+            ForeEdgeSpec(4.dp, 3.dp, Color(0xFFF4EDE0), Color(0xFFC4BAA6)),
+            ForeEdgeSpec(8.dp, 6.dp, Color(0xFFEAE0CE), Color(0xFFB8AE98)),
+            ForeEdgeSpec(12.dp, 9.dp, Color(0xFFE0D4BE), Color(0xFFABA08A)),
         )
 
         Box(
-            modifier = Modifier.size(pageWidth + 6.dp, pageHeight),
+            modifier = Modifier.size(pageWidth + 12.dp, pageHeight),
             contentAlignment = Alignment.CenterStart,
         ) {
-            // Right fore-edge paper layers (behind active card)
             for (i in 0 until visibleRightLayers) {
                 val spec = foreEdgeSpecs[i]
                 Box(
@@ -288,12 +419,11 @@ private fun SinglePageLayout(
                         .size(pageWidth, pageHeight - spec.inset * 2)
                         .clip(RoundedCornerShape(8.dp))
                         .background(spec.fill)
-                        .border(0.5.dp, spec.border, RoundedCornerShape(8.dp)),
+                        .border(0.75.dp, spec.border, RoundedCornerShape(8.dp)),
                 )
             }
 
-            // Left closed-cover spine when past Cover
-            if (currentPage > 0) {
+            if (currentPage > 0 || (isFlipping && destinationPage > 0)) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
@@ -305,56 +435,131 @@ private fun SinglePageLayout(
                 )
             }
 
-            // Active passport card
-            Box(modifier = Modifier.size(pageWidth, pageHeight)) {
-                PageLayer(
-                    page = if (flipping) destinationPage else currentPage,
-                    passport = passport,
-                    stamps = stamps,
-                    sdk = sdk,
-                    pendingStampId = pendingStampId,
-                    isStampPlacementMode = isStampPlacementMode,
-                    onStampPlaced = onStampPlaced,
-                )
-
-                if (flipping) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                rotationY = animatedAngle
-                                cameraDistance = 12f * density
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                                alpha = if (kotlin.math.abs(animatedAngle) > 90f) 0f else 1f
-                            },
-                    ) {
+            Box(
+                modifier = Modifier
+                    .size(pageWidth, pageHeight)
+                    .shadow(2.dp, RoundedCornerShape(8.dp), ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
+                    .graphicsLayer {
+                        // Subtle right-side lift above fore-edge sheets
+                        shadowElevation = 2.dp.toPx()
+                    },
+            ) {
+                when {
+                    isFlipping && flipDirection == 1 -> {
+                        // Forward: destination under; outgoing 0 → -90
+                        PageLayer(
+                            page = destinationPage,
+                            passport = passport,
+                            stamps = stamps,
+                            sdk = sdk,
+                            pendingStampId = pendingStampId,
+                            pendingStamp = pendingStamp,
+                            isStampPlacementMode = false,
+                            stampCountryCode = stampCountryCode,
+                            awaitingTap = false,
+                            showLanding = false,
+                            landingScale = 1f,
+                            landingX = 0f,
+                            landingY = 0f,
+                            onStampTap = null,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    rotationY = animatedAngle
+                                    cameraDistance = 12f * density.density
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                },
+                        ) {
+                            PageLayer(
+                                page = currentPage,
+                                passport = passport,
+                                stamps = stamps,
+                                sdk = sdk,
+                                pendingStampId = pendingStampId,
+                                pendingStamp = pendingStamp,
+                                isStampPlacementMode = false,
+                                stampCountryCode = stampCountryCode,
+                                awaitingTap = false,
+                                showLanding = false,
+                                landingScale = 1f,
+                                landingX = 0f,
+                                landingY = 0f,
+                                onStampTap = null,
+                            )
+                        }
+                    }
+                    isFlipping && flipDirection == -1 -> {
+                        // Backward: current under; previous on top -90 → 0
                         PageLayer(
                             page = currentPage,
                             passport = passport,
                             stamps = stamps,
                             sdk = sdk,
                             pendingStampId = pendingStampId,
+                            pendingStamp = pendingStamp,
                             isStampPlacementMode = false,
-                            onStampPlaced = null,
+                            stampCountryCode = stampCountryCode,
+                            awaitingTap = false,
+                            showLanding = false,
+                            landingScale = 1f,
+                            landingX = 0f,
+                            landingY = 0f,
+                            onStampTap = null,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    rotationY = animatedAngle
+                                    cameraDistance = 12f * density.density
+                                    transformOrigin = TransformOrigin(0f, 0.5f)
+                                },
+                        ) {
+                            PageLayer(
+                                page = destinationPage,
+                                passport = passport,
+                                stamps = stamps,
+                                sdk = sdk,
+                                pendingStampId = pendingStampId,
+                                pendingStamp = pendingStamp,
+                                isStampPlacementMode = false,
+                                stampCountryCode = stampCountryCode,
+                                awaitingTap = false,
+                                showLanding = false,
+                                landingScale = 1f,
+                                landingX = 0f,
+                                landingY = 0f,
+                                onStampTap = null,
+                            )
+                        }
+                    }
+                    else -> {
+                        PageLayer(
+                            page = currentPage,
+                            passport = passport,
+                            stamps = stamps,
+                            sdk = sdk,
+                            pendingStampId = pendingStampId,
+                            pendingStamp = pendingStamp,
+                            isStampPlacementMode = isStampPlacementMode,
+                            stampCountryCode = stampCountryCode,
+                            awaitingTap = awaitingTap,
+                            showLanding = showLanding,
+                            landingScale = landingScale,
+                            landingX = landingX,
+                            landingY = landingY,
+                            onStampTap = { x, y, w, h ->
+                                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                onStampTap(currentPage, x, y, w, h)
+                            },
                         )
                     }
                 }
             }
         }
     }
-}
-
-private data class ForeEdgeSpec(
-    val offset: androidx.compose.ui.unit.Dp,
-    val inset: androidx.compose.ui.unit.Dp,
-    val fill: Color,
-    val border: Color,
-)
-
-private fun parseCoverHex(hex: String): Color {
-    val cleaned = hex.removePrefix("#")
-    val value = cleaned.toLongOrNull(16) ?: 0xFF1F2A44
-    return Color(0xFF000000 or value)
 }
 
 @Composable
@@ -364,8 +569,15 @@ private fun PageLayer(
     stamps: List<PassportStamp>,
     sdk: StampbookSdk,
     pendingStampId: String?,
+    pendingStamp: PassportStamp?,
     isStampPlacementMode: Boolean,
-    onStampPlaced: ((Int, Double, Double) -> Unit)?,
+    stampCountryCode: String?,
+    awaitingTap: Boolean,
+    showLanding: Boolean,
+    landingScale: Float,
+    landingX: Float,
+    landingY: Float,
+    onStampTap: ((x: Float, y: Float, w: Float, h: Float) -> Unit)?,
 ) {
     if (page == 0) {
         PassportCoverContent(passport = passport, sdk = sdk)
@@ -375,10 +587,15 @@ private fun PageLayer(
             stamps = stamps.filter { it.pageNumber == page },
             sdk = sdk,
             pendingStampId = pendingStampId,
+            pendingStamp = pendingStamp,
             isStampPlacementMode = isStampPlacementMode,
-            onStampPlaced = { posX, posY ->
-                onStampPlaced?.invoke(page, posX, posY)
-            },
+            stampCountryCode = stampCountryCode,
+            awaitingTap = awaitingTap,
+            showLanding = showLanding,
+            landingScale = landingScale,
+            landingX = landingX,
+            landingY = landingY,
+            onStampPlaced = onStampTap,
         )
     }
 }
@@ -388,9 +605,7 @@ private fun PassportCoverContent(
     passport: Passport?,
     sdk: StampbookSdk,
 ) {
-    if (passport != null &&
-        !passport.nationalityCode.isNullOrBlank()
-    ) {
+    if (passport != null && !passport.nationalityCode.isNullOrBlank()) {
         val nationality = sdk.nationality(passport.nationalityCode!!)
         if (nationality != null) {
             val variant = variantFromString(passport.coverVariant)
@@ -424,7 +639,7 @@ private fun FallbackCover(displayName: String) {
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 4.sp,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = displayName,
                 color = Color.White,
@@ -441,24 +656,54 @@ private fun PassportPageContent(
     stamps: List<PassportStamp>,
     sdk: StampbookSdk,
     pendingStampId: String?,
+    pendingStamp: PassportStamp?,
     isStampPlacementMode: Boolean,
-    onStampPlaced: (Double, Double) -> Unit,
+    stampCountryCode: String?,
+    awaitingTap: Boolean,
+    showLanding: Boolean,
+    landingScale: Float,
+    landingX: Float,
+    landingY: Float,
+    onStampPlaced: ((Float, Float, Float, Float) -> Unit)?,
 ) {
-    val view = LocalView.current
-
-    // Filter out the pending stamp (not yet placed)
     val visibleStamps = stamps.filter { it.id != pendingStampId }
-    // Stamps with default position go in the grid
     val gridStamps = visibleStamps.filter { it.posX == 0.5 && it.posY == 0.5 }
-    // Stamps with custom position go in the free-place layer
     val freePlacedStamps = visibleStamps.filter { it.posX != 0.5 || it.posY != 0.5 }
 
-    // Warm cream passport security paper (#FBF7EE)
     val passportPaperColor = Color(0xFFFBF7EE)
-    val tanDotColor = Color(0x1FB4A078)  // Warm tan micro-dots
-    val blueDotColor = Color(0x1A78969A) // Faint slate-blue micro-dots
+    val tanDotColor = Color(0x1FB4A078)
+    val blueDotColor = Color(0x1A78969A)
     val textColor = Color(0xFF5A5346)
     val footerColor = Color(0xFF6A6254)
+
+    val infinite = rememberInfiniteTransition(label = "waiting-pulse")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.96f,
+        targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse-scale",
+    )
+    val pulseAlpha by infinite.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse-alpha",
+    )
+    val ghostBob by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = -6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "ghost-bob",
+    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -467,7 +712,6 @@ private fun PassportPageContent(
             .background(passportPaperColor)
             .border(1.dp, Color(0xFFD9CFC0), RoundedCornerShape(8.dp))
             .drawBehind {
-                // Authentic passport paper with scattered micro-dots (NO grid lines)
                 val rng = Random(page * 31 + 7)
                 val dotSpacing = 42f
                 var dotIndex = 0
@@ -479,7 +723,6 @@ private fun PassportPageContent(
                         val offsetY = y + rng.nextFloat() * 16f - 8f
                         val dotColor = if (dotIndex % 3 == 0) blueDotColor else tanDotColor
                         val dotSize = 1.5f + rng.nextFloat()
-
                         drawCircle(
                             color = dotColor,
                             radius = dotSize,
@@ -490,8 +733,6 @@ private fun PassportPageContent(
                     }
                     y += dotSpacing
                 }
-
-                // Subtle inner spine shadow along left edge
                 drawRect(
                     brush = Brush.horizontalGradient(
                         colors = listOf(Color.Black.copy(alpha = 0.08f), Color.Transparent),
@@ -501,20 +742,17 @@ private fun PassportPageContent(
                     size = Size(12.dp.toPx(), size.height),
                 )
             }
-            .pointerInput(isStampPlacementMode, page) {
-                if (isStampPlacementMode && page > 0) {
+            .pointerInput(isStampPlacementMode, page, awaitingTap) {
+                if (isStampPlacementMode && page > 0 && awaitingTap) {
                     detectTapGestures { offset ->
-                        val margin = 0.1
-                        val posX = (offset.x / size.width).toDouble().coerceIn(margin, 1.0 - margin)
-                        val posY = (offset.y / size.height).toDouble().coerceIn(margin, 1.0 - margin)
-
-                        view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                        onStampPlaced(posX, posY)
+                        onStampPlaced?.invoke(offset.x, offset.y, size.width.toFloat(), size.height.toFloat())
                     }
                 }
             },
     ) {
-        // Page header: VISAS (left) and page number (right)
+        val pageW = constraints.maxWidth.toFloat()
+        val pageH = constraints.maxHeight.toFloat()
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -538,7 +776,6 @@ private fun PassportPageContent(
             )
         }
 
-        // Footer at bottom
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -555,7 +792,6 @@ private fun PassportPageContent(
             )
         }
 
-        // V3 Free-Place: Only render existing grid stamps, no empty placeholders
         if (gridStamps.isNotEmpty()) {
             Column(modifier = Modifier.padding(horizontal = 12.dp).padding(top = 32.dp)) {
                 LazyVerticalGrid(
@@ -570,7 +806,6 @@ private fun PassportPageContent(
             }
         }
 
-        // Free-placed stamps: stamps with custom position (posX != 0.5 || posY != 0.5)
         freePlacedStamps.forEach { stamp ->
             Box(
                 modifier = Modifier
@@ -585,7 +820,95 @@ private fun PassportPageContent(
                 IllustratedStampBadge(stamp = stamp, sdk = sdk)
             }
         }
+
+        // Waiting-to-tap: pulsing dashed ring + floating ghost stamp (lower-right open spot)
+        if (isStampPlacementMode && awaitingTap && !showLanding) {
+            val dest = stampCountryCode ?: pendingStamp?.countryCode ?: "••"
+            val hintX = (pageW * 0.62f).roundToInt()
+            val hintY = (pageH * 0.55f).roundToInt()
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(hintX - 59.dp.roundToPx(), hintY - 59.dp.roundToPx())
+                    }
+                    .size(118.dp)
+                    .scale(pulse)
+                    .drawBehind {
+                        drawCircle(
+                            color = Gold.copy(alpha = pulseAlpha),
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())),
+                            ),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("◉", fontSize = 14.sp, color = Gold.copy(alpha = 0.9f))
+                    Text(
+                        text = "Tap anywhere to stamp",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MutedText,
+                    )
+                    Text(
+                        text = "· $dest ·",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color(0xFF162646),
+                    )
+                }
+            }
+
+            pendingStamp?.let { stamp ->
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                hintX - 36.dp.roundToPx(),
+                                hintY - 36.dp.roundToPx() + (ghostBob.dp.toPx() - 52.dp.toPx()).roundToInt(),
+                            )
+                        }
+                        .size(72.dp)
+                        .graphicsLayer { alpha = 0.38f },
+                ) {
+                    IllustratedStampBadge(stamp = stamp, sdk = sdk)
+                }
+            }
+        }
+
+        // Landing spring overlay
+        if (showLanding && pendingStamp != null) {
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (landingX - 44.dp.toPx()).roundToInt(),
+                            (landingY - 44.dp.toPx()).roundToInt(),
+                        )
+                    }
+                    .size(88.dp)
+                    .scale(landingScale),
+            ) {
+                IllustratedStampBadge(stamp = pendingStamp, sdk = sdk)
+            }
+        }
     }
+}
+
+private data class ForeEdgeSpec(
+    val offset: androidx.compose.ui.unit.Dp,
+    val inset: androidx.compose.ui.unit.Dp,
+    val fill: Color,
+    val border: Color,
+)
+
+private fun parseCoverHex(hex: String): Color {
+    val cleaned = hex.removePrefix("#")
+    val value = cleaned.toLongOrNull(16) ?: 0xFF1F2A44
+    return Color(0xFF000000 or value)
 }
 
 private fun variantFromString(name: String?): PassportCoverVariant = when (name?.uppercase()) {

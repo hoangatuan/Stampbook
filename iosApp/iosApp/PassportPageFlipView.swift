@@ -34,12 +34,20 @@ struct PassportPageFlipView: View {
         self.onStampPlaced = onStampPlaced
     }
 
+    /// Max visa page index (1...N), including blank pages the user created
     private var pageCount: Int {
-        max(1, store.stamps.map { Int($0.pageNumber) }.max() ?? 1)
+        store.passportVisaPageCount
     }
 
     /// Total pages including Cover (index 0) + visa pages 1...pageCount
     private var totalPages: Int { pageCount + 1 }
+
+    @State private var pulse = false
+    @State private var ghostBob: CGFloat = 0
+    @State private var landingStampScale: CGFloat = 1.25
+    @State private var showLandingStamp = false
+    @State private var landingPos: CGPoint = .zero
+    @State private var awaitingTap = true
 
     /// Pages remaining ahead of the current index (for fore-edge thickness)
     private var remainingAhead: Int {
@@ -60,140 +68,203 @@ struct PassportPageFlipView: View {
         return Color(hex: palette.primaryLeather)
     }
 
+    private var stampsOnCurrentVisaPage: Int {
+        guard currentPage > 0 else { return 0 }
+        return store.stamps.filter { Int($0.pageNumber) == currentPage && $0.id != pendingStampId }.count
+    }
+
+    private var canAddNewPage: Bool {
+        currentPage == pageCount && stampsOnCurrentVisaPage >= 1
+    }
+
+    private var pendingStamp: PassportStamp? {
+        guard let id = pendingStampId else { return nil }
+        return store.stamps.first { $0.id == id }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            // Cancel only during stamp placement (no Previous / Cover / Next chrome)
             if isStampPlacementMode {
+                // Top bar: Stamp your passport + Cancel
                 HStack {
+                    Text("Stamp your passport")
+                        .font(.system(size: 20, weight: .bold, design: .serif))
+                        .foregroundStyle(Color(hex: "#1A1D24"))
                     Spacer()
-                    Button(action: { isStampPlacementMode = false; stampCountryCode = nil }) {
+                    Button(action: {
+                        awaitingTap = true
+                        showLandingStamp = false
+                        isStampPlacementMode = false
+                        stampCountryCode = nil
+                    }) {
                         Text("Cancel")
-                            .font(.subheadline.weight(.medium))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.red)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-            }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
 
-            // Confirmation + stamp banners ABOVE the passport card (never cover VISAS / 01)
-            if isStampPlacementMode {
-                VStack(spacing: 8) {
-                    if let route = confirmationRoute {
-                        confirmationBanner(route: route)
-                    }
-                    if let country = stampCountryCode {
-                        stampPlacementBanner(country: country)
-                    }
+                // Single green confirmation pill (no dark banner)
+                if let route = confirmationRoute {
+                    Text("Boarding pass added to Tickets · \(route)")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Color(red: 0.18, green: 0.55, blue: 0.34), in: Capsule())
+                        .padding(.bottom, 10)
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
             }
 
             // Passport card with physical book fore-edge layers
             GeometryReader { geometry in
                 ZStack {
                     Color(red: 0.98, green: 0.96, blue: 0.92)
-
                     singlePageView(geometry: geometry)
                 }
                 .gesture(
-                    DragGesture(minimumDistance: 20)
+                    DragGesture(minimumDistance: 24)
                         .onEnded { value in
-                            // Always allow swipe navigation (including placement mode,
-                            // except back to cover while placing)
                             handleSwipe(translation: value.translation.width)
                         }
                 )
             }
+
+            // Bottom footer during stamp mode / New page control
+            if isStampPlacementMode {
+                stampModeFooter
+            } else if canAddNewPage {
+                HStack {
+                    Spacer()
+                    newPageButton
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
+            }
         }
         .background(Color(red: 0.96, green: 0.94, blue: 0.90))
         .onChange(of: isStampPlacementMode) { _, newValue in
-            if newValue && currentPage == 0 {
-                currentPage = max(1, targetPage)
+            if newValue {
+                if currentPage == 0 { currentPage = max(1, min(targetPage, pageCount)) }
+                awaitingTap = true
+                showLandingStamp = false
+                startWaitingAnimation()
             }
         }
         .onAppear {
             if isStampPlacementMode && currentPage == 0 {
-                currentPage = max(1, targetPage)
+                currentPage = max(1, min(targetPage, pageCount))
+                awaitingTap = true
+                startWaitingAnimation()
             }
         }
     }
 
-    // MARK: - Banners
+    private var stampModeFooter: some View {
+        VStack(spacing: 10) {
+            let city = pendingStamp?.cityName ?? stampCountryCode ?? "here"
+            Text("Tap anywhere on the page to stamp \(city)")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color(hex: "#5A5346"))
 
-    private func confirmationBanner(route: String) -> some View {
-        Text("Boarding pass added to Tickets · \(route)")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Color(red: 0.18, green: 0.55, blue: 0.34), in: Capsule())
-            .shadow(radius: 3)
+            if canAddNewPage {
+                newPageButton
+            }
+        }
+        .padding(.vertical, 14)
     }
 
-    private func stampPlacementBanner(country: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "hand.tap.fill")
-            Text("Tap anywhere on the page to stamp \(country)")
-                .font(.subheadline.weight(.medium))
+    private var newPageButton: some View {
+        Button {
+            Task {
+                let page = await store.addVisaPage()
+                flipToPage(page)
+            }
+        } label: {
+            Text("+ New page")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color(hex: "#162646"))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .overlay(
+                    Capsule().stroke(Color(hex: "#C9A227"), lineWidth: 1.5)
+                )
         }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(red: 0.12, green: 0.16, blue: 0.27).opacity(0.9), in: Capsule())
-        .shadow(radius: 4)
+    }
+
+    private func startWaitingAnimation() {
+        pulse = false
+        ghostBob = 0
+        withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) {
+            pulse = true
+        }
+        withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
+            ghostBob = -6
+        }
     }
 
     // MARK: - Single Page View with Physical Book Fore-Edge
 
     private func singlePageView(geometry: GeometryProxy) -> some View {
-        // Horizontal padding so +6pt fore-edge layers never clip the screen edge
+        // 24pt each side so +12pt fore-edge never clips
         let pageWidth = min(geometry.size.width - 48, 360)
         let pageHeight = pageWidth * 1.4
-        let destinationPage = isFlipping
-            ? (currentPage + flipDirection).clamped(to: 0...pageCount)
-            : currentPage
+        let destinationPage = (currentPage + flipDirection).clamped(to: 0...pageCount)
 
         return ZStack(alignment: .center) {
             // Right fore-edge paper layers (behind active card)
             foreEdgeLayers(pageWidth: pageWidth, pageHeight: pageHeight)
 
             // Left closed-cover spine when past Cover
-            if currentPage > 0 {
+            if currentPage > 0 || (isFlipping && destinationPage > 0) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(coverSpineColor.opacity(0.85))
                     .frame(width: 3, height: pageHeight - 6)
                     .offset(x: -(pageWidth / 2) - 2)
             }
 
-            // Active passport card (destination underneath for seamless flip)
+            // Active passport card — exact inverse 3D flip
             ZStack {
-                frontPageContent(page: destinationPage, width: pageWidth, height: pageHeight, geometry: geometry)
-
-                if isFlipping {
-                    frontPageContent(page: currentPage, width: pageWidth, height: pageHeight, geometry: geometry)
+                if isFlipping && flipDirection == 1 {
+                    // Forward: destination N+1 stationary underneath
+                    frontPageContent(page: destinationPage, width: pageWidth, height: pageHeight)
+                    frontPageContent(page: currentPage, width: pageWidth, height: pageHeight)
                         .rotation3DEffect(
                             .degrees(flipAngle),
                             axis: (x: 0, y: 1, z: 0),
                             anchor: .leading,
                             anchorZ: 0,
-                            perspective: 0.5
+                            perspective: 0.55
                         )
-                        .opacity(abs(flipAngle) > 90 ? 0 : 1)
+                } else if isFlipping && flipDirection == -1 {
+                    // Backward: current N stationary underneath; previous N-1 on top (-90 → 0)
+                    frontPageContent(page: currentPage, width: pageWidth, height: pageHeight)
+                    frontPageContent(page: destinationPage, width: pageWidth, height: pageHeight)
+                        .rotation3DEffect(
+                            .degrees(flipAngle),
+                            axis: (x: 0, y: 1, z: 0),
+                            anchor: .leading,
+                            anchorZ: 0,
+                            perspective: 0.55
+                        )
+                } else {
+                    frontPageContent(page: currentPage, width: pageWidth, height: pageHeight)
                 }
             }
             .frame(width: pageWidth, height: pageHeight)
+            .shadow(color: Color.black.opacity(0.08), radius: 2, x: 2, y: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     /// Physical book fore-edge thickness on the right (`min(remainingAhead, 3)` layers)
     private func foreEdgeLayers(pageWidth: CGFloat, pageHeight: CGFloat) -> some View {
+        // Stronger contrast so even remainingAhead == 1 is unmistakable
         let layers: [(offset: CGFloat, inset: CGFloat, fill: Color, border: Color)] = [
-            (2, 2, Color(hex: "#FAF7ED"), Color(hex: "#DDD5C4")),
-            (4, 4, Color(hex: "#F5EFE1"), Color(hex: "#D5CCB8")),
-            (6, 6, Color(hex: "#EDE5D4"), Color(hex: "#CFC5B0")),
+            (4, 3, Color(hex: "#F4EDE0"), Color(hex: "#C4BAA6")),
+            (8, 6, Color(hex: "#EAE0CE"), Color(hex: "#B8AE98")),
+            (12, 9, Color(hex: "#E0D4BE"), Color(hex: "#ABA08A")),
         ]
 
         return ZStack {
@@ -203,7 +274,7 @@ struct PassportPageFlipView: View {
                     .fill(layer.fill)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8)
-                            .stroke(layer.border, lineWidth: 0.5)
+                            .stroke(layer.border, lineWidth: 0.75)
                     )
                     .frame(width: pageWidth, height: pageHeight - layer.inset * 2)
                     .offset(x: layer.offset)
@@ -214,19 +285,12 @@ struct PassportPageFlipView: View {
     // MARK: - Page Content
 
     @ViewBuilder
-    private func frontPageContent(page: Int, width: CGFloat, height: CGFloat, geometry: GeometryProxy) -> some View {
+    private func frontPageContent(page: Int, width: CGFloat, height: CGFloat) -> some View {
         if page == 0 {
             passportCoverPage(width: width, height: height)
         } else {
-            passportContentPage(page: page, width: width, height: height, geometry: geometry)
+            passportContentPage(page: page, width: width, height: height)
         }
-    }
-
-    private func backPageContent(page: Int, width: CGFloat, height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 8)
-            .fill(Color(hex: "#FAF6EC"))
-            .frame(width: width, height: height)
-            .scaleEffect(x: -1, y: 1)
     }
 
     private func passportCoverPage(width: CGFloat, height: CGFloat) -> some View {
@@ -266,18 +330,15 @@ struct PassportPageFlipView: View {
         }
     }
 
-    private func passportContentPage(page: Int, width: CGFloat, height: CGFloat, geometry: GeometryProxy) -> some View {
+    private func passportContentPage(page: Int, width: CGFloat, height: CGFloat) -> some View {
         let pageStamps = store.stamps.filter { Int($0.pageNumber) == page }
 
         return ZStack {
-            // Warm cream passport security paper (#FBF7EE)
             RoundedRectangle(cornerRadius: 8)
                 .fill(Color(red: 0.98, green: 0.97, blue: 0.93))
 
-            // Authentic micro-dot pattern (no grid)
             authenticPassportPaper
 
-            // Page header: VISAS (left) and page number (right)
             VStack {
                 HStack {
                     Text("VISAS")
@@ -291,10 +352,9 @@ struct PassportPageFlipView: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 12)
-                
+
                 Spacer()
-                
-                // Footer
+
                 Text("STAMPBOOK · EDITION I")
                     .font(.system(size: 8, weight: .medium, design: .serif))
                     .tracking(1.5)
@@ -303,19 +363,77 @@ struct PassportPageFlipView: View {
             }
 
             pageContentOverlay(page: page, pageStamps: pageStamps, width: width, height: height)
+
+            // Waiting-to-tap hint on the active visible page
+            if isStampPlacementMode && page == currentPage && awaitingTap && !isFlipping {
+                waitingToTapHint(in: CGSize(width: width, height: height))
+                    .allowsHitTesting(false)
+            }
+
+            // Landing spring for newly placed stamp
+            if showLandingStamp && page == currentPage {
+                landingStampOverlay(in: CGSize(width: width, height: height))
+                    .allowsHitTesting(false)
+            }
         }
         .frame(width: width, height: height)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(pageStroke)
         .contentShape(Rectangle())
         .onTapGesture { location in
-            if isStampPlacementMode && currentPage > 0 {
+            if isStampPlacementMode && currentPage > 0 && page == currentPage && awaitingTap {
                 handleStampPlacement(at: location, pageWidth: width, pageHeight: height)
             }
         }
     }
 
-    // Authentic passport security paper with scattered micro-dots (NO grid lines)
+    private func waitingToTapHint(in size: CGSize) -> some View {
+        let dest = stampCountryCode ?? pendingStamp?.countryCode ?? "••"
+        let hintX = size.width * 0.62
+        let hintY = size.height * 0.55
+
+        return ZStack {
+            Circle()
+                .strokeBorder(
+                    Color(hex: "#C9A227").opacity(pulse ? 0.85 : 0.45),
+                    style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
+                )
+                .frame(width: 118, height: 118)
+                .scaleEffect(pulse ? 1.04 : 0.96)
+
+            VStack(spacing: 4) {
+                Text("◉")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(hex: "#C9A227").opacity(0.9))
+                Text("Tap anywhere to stamp")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Color(hex: "#5A5346"))
+                Text("· \(dest) ·")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color(hex: "#162646"))
+            }
+
+            if let stamp = pendingStamp {
+                IllustratedStampBadge(stamp: stamp)
+                    .frame(width: 72, height: 72)
+                    .opacity(0.38)
+                    .offset(y: ghostBob - 52)
+            }
+        }
+        .position(x: hintX, y: hintY)
+    }
+
+    private func landingStampOverlay(in size: CGSize) -> some View {
+        Group {
+            if let stamp = pendingStamp {
+                IllustratedStampBadge(stamp: stamp)
+                    .frame(width: 88, height: 88)
+                    .scaleEffect(landingStampScale)
+                    .position(x: landingPos.x, y: landingPos.y)
+            }
+        }
+    }
+
     private var authenticPassportPaper: some View {
         GeometryReader { geo in
             Canvas { context, size in
@@ -327,7 +445,6 @@ struct PassportPageFlipView: View {
 
                 for y in stride(from: CGFloat(20), to: size.height - 20, by: dotSpacing) {
                     for x in stride(from: CGFloat(20), to: size.width - 20, by: dotSpacing) {
-                        // Deterministic pseudo-random offsets (stable across redraws)
                         seed = seed &* 1103515245 &+ 12345
                         let rx = CGFloat(seed % 1600) / 100.0 - 8.0
                         seed = seed &* 1103515245 &+ 12345
@@ -345,7 +462,6 @@ struct PassportPageFlipView: View {
                 }
             }
 
-            // Subtle inner spine shadow along left edge
             LinearGradient(
                 colors: [Color.black.opacity(0.08), Color.clear],
                 startPoint: .leading,
@@ -356,15 +472,11 @@ struct PassportPageFlipView: View {
     }
 
     private func pageContentOverlay(page: Int, pageStamps: [PassportStamp], width: CGFloat, height: CGFloat) -> some View {
-        // Filter out the pending stamp (not yet placed)
         let visibleStamps = pageStamps.filter { $0.id != pendingStampId }
-        // Stamps with default position go in the grid area
         let gridStamps = visibleStamps.filter { $0.posX == 0.5 && $0.posY == 0.5 }
-        // Stamps with custom position go in the free-place layer
         let freePlacedStamps = visibleStamps.filter { $0.posX != 0.5 || $0.posY != 0.5 }
 
         return ZStack {
-            // V3 Free-Place: Only render existing grid stamps, no empty placeholders
             if !gridStamps.isEmpty {
                 VStack {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
@@ -374,12 +486,11 @@ struct PassportPageFlipView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 32)
-                    
+
                     Spacer()
                 }
             }
 
-            // Free-placed stamps at custom positions
             ForEach(freePlacedStamps, id: \.id) { stamp in
                 IllustratedStampBadge(stamp: stamp)
                     .frame(width: 100, height: 100)
@@ -399,18 +510,32 @@ struct PassportPageFlipView: View {
     // MARK: - Stamp Placement
 
     private func handleStampPlacement(at location: CGPoint, pageWidth: CGFloat, pageHeight: CGFloat) {
+        // Always place on the currently visible visa page
+        let visiblePage = currentPage
+        guard visiblePage > 0 else { return }
+
         let margin: CGFloat = 0.1
         let posX = max(margin, min(1 - margin, location.x / pageWidth))
         let posY = max(margin, min(1 - margin, location.y / pageHeight))
+
+        awaitingTap = false
+        landingPos = location
+        landingStampScale = 1.25
+        showLandingStamp = true
 
         #if os(iOS)
         let generator = UIImpactFeedbackGenerator(style: .medium)
         generator.impactOccurred()
         #endif
 
-        onStampPlaced?(currentPage, posX, posY)
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.62)) {
+            landingStampScale = 1.0
+        }
 
-        withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
+        // Persist after the land spring so the pending stamp stays visible for the overlay
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            onStampPlaced?(visiblePage, posX, posY)
+            showLandingStamp = false
             isStampPlacementMode = false
             stampCountryCode = nil
         }
@@ -418,17 +543,18 @@ struct PassportPageFlipView: View {
 
     // MARK: - Navigation
 
+    /// Forward: destination under; outgoing 0° → -90° at leading spine.
     private func flipToNextPage() {
         guard !isFlipping, currentPage < pageCount else { return }
         flipDirection = 1
         isFlipping = true
         flipAngle = 0
 
-        withAnimation(.easeInOut(duration: 0.45)) {
-            flipAngle = -180
+        withAnimation(.easeInOut(duration: 0.4)) {
+            flipAngle = -90
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             currentPage += 1
             flipAngle = 0
             isFlipping = false
@@ -436,17 +562,18 @@ struct PassportPageFlipView: View {
         }
     }
 
+    /// Backward: current under; previous on top starting -90° → 0°.
     private func flipToPreviousPage() {
         guard !isFlipping, currentPage > 0 else { return }
         flipDirection = -1
         isFlipping = true
-        flipAngle = 0
+        flipAngle = -90
 
-        withAnimation(.easeInOut(duration: 0.45)) {
-            flipAngle = 180
+        withAnimation(.easeInOut(duration: 0.4)) {
+            flipAngle = 0
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             currentPage -= 1
             flipAngle = 0
             isFlipping = false
@@ -454,11 +581,39 @@ struct PassportPageFlipView: View {
         }
     }
 
+    /// Flip forward until `page` is visible (used after + New page).
+    private func flipToPage(_ page: Int) {
+        let target = max(0, page)
+        guard target != currentPage else { return }
+        guard !isFlipping else {
+            currentPage = target
+            return
+        }
+        if target == currentPage + 1 {
+            // Don't rely on pageCount (passport flow may lag one frame after addVisaPage)
+            flipDirection = 1
+            isFlipping = true
+            flipAngle = 0
+            withAnimation(.easeInOut(duration: 0.4)) {
+                flipAngle = -90
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                currentPage = target
+                flipAngle = 0
+                isFlipping = false
+                flipDirection = 0
+            }
+        } else if target == currentPage - 1 {
+            flipToPreviousPage()
+        } else {
+            currentPage = target
+        }
+    }
+
     private func handleSwipe(translation: CGFloat) {
         if translation < -40 {
             flipToNextPage()
         } else if translation > 40 {
-            // In stamp placement mode, don't swipe back to cover
             if isStampPlacementMode && currentPage <= 1 { return }
             flipToPreviousPage()
         }
@@ -480,4 +635,3 @@ private extension Int {
         Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }
-

@@ -25,37 +25,46 @@ fun PassportScreen(
     stamps: List<PassportStamp>,
     sdk: StampbookSdk,
     pendingStampPlacement: PendingStampPlacement? = null,
-    onStampPlaced: ((String, Double, Double) -> Unit)? = null,
+    onStampPlaced: ((String, Int, Double, Double) -> Unit)? = null,
     onCancelStampPlacement: (() -> Unit)? = null,
+    onAddVisaPage: (((Int) -> Unit) -> Unit)? = null,
 ) {
     val countries = stamps.map { it.countryCode }.toSet().size
     val airports = stamps.map { it.airportIata }.toSet().size
+    val inPlacement = pendingStampPlacement != null
+    val pageCount = maxOf(
+        passport?.visaPageCount ?: 1,
+        stamps.maxOfOrNull { it.pageNumber } ?: 1,
+        1,
+    )
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFE7DCC4))
-            .padding(16.dp),
+            .padding(if (inPlacement) 0.dp else 16.dp),
     ) {
-        Text(
-            text = passport?.holderName ?: passport?.displayName ?: "Stampbook",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = CoverNavy,
-        )
-        Text(
-            text = "$countries countries · $airports airports · ${stamps.size} stamps",
-            color = CoverNavy.copy(alpha = 0.7f),
-        )
-        Spacer(Modifier.height(12.dp))
+        if (!inPlacement) {
+            Text(
+                text = passport?.holderName ?: passport?.displayName ?: "Stampbook",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = CoverNavy,
+            )
+            Text(
+                text = "$countries countries · $airports airports · ${stamps.size} stamps",
+                color = CoverNavy.copy(alpha = 0.7f),
+            )
+            Spacer(Modifier.height(12.dp))
+        }
 
-        // V3 · 3D Hardcover Spine Flip page navigation with free-place stamps
         PassportPageFlipScreen(
             passport = passport,
             stamps = stamps,
             sdk = sdk,
+            pageCount = pageCount,
             modifier = Modifier.fillMaxSize(),
-            isStampPlacementMode = pendingStampPlacement != null,
+            isStampPlacementMode = inPlacement,
             stampCountryCode = pendingStampPlacement?.countryCode,
             pendingStampId = pendingStampPlacement?.stampId,
             targetPage = pendingStampPlacement?.pageNumber ?: 1,
@@ -64,10 +73,11 @@ fun PassportScreen(
             },
             onStampPlaced = { pageNumber, posX, posY ->
                 pendingStampPlacement?.let { pending ->
-                    onStampPlaced?.invoke(pending.stampId, posX, posY)
+                    onStampPlaced?.invoke(pending.stampId, pageNumber, posX, posY)
                 }
             },
             onCancelStampPlacement = onCancelStampPlacement,
+            onAddVisaPage = onAddVisaPage,
         )
     }
 }

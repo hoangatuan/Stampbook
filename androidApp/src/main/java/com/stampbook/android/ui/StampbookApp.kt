@@ -104,20 +104,23 @@ fun StampbookApp(sdk: StampbookSdk) {
                         }
                     }
                 },
+                // Hide bottom tab bar completely during stamp placement (~80dp freed)
                 bottomBar = {
-                    NavigationBar(containerColor = Navy) {
-                        NavigationBarItem(
-                            selected = tab == 0,
-                            onClick = { tab = 0 },
-                            icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
-                            label = { Text("Passport") },
-                        )
-                        NavigationBarItem(
-                            selected = tab == 1,
-                            onClick = { tab = 1 },
-                            icon = { Icon(Icons.AutoMirrored.Outlined.AirplaneTicket, contentDescription = null) },
-                            label = { Text("Tickets") },
-                        )
+                    if (pendingStampPlacement == null) {
+                        NavigationBar(containerColor = Navy) {
+                            NavigationBarItem(
+                                selected = tab == 0,
+                                onClick = { tab = 0 },
+                                icon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
+                                label = { Text("Passport") },
+                            )
+                            NavigationBarItem(
+                                selected = tab == 1,
+                                onClick = { tab = 1 },
+                                icon = { Icon(Icons.AutoMirrored.Outlined.AirplaneTicket, contentDescription = null) },
+                                label = { Text("Tickets") },
+                            )
+                        }
                     }
                 },
             ) { padding ->
@@ -132,10 +135,11 @@ fun StampbookApp(sdk: StampbookSdk) {
                             stamps = stamps,
                             sdk = sdk,
                             pendingStampPlacement = pendingStampPlacement,
-                            onStampPlaced = { stampId, posX, posY ->
-                                viewModel.placeStamp(stampId, posX, posY)
+                            onStampPlaced = { stampId, pageNumber, posX, posY ->
+                                viewModel.placeStamp(stampId, pageNumber, posX, posY)
                             },
                             onCancelStampPlacement = { viewModel.cancelStampPlacement() },
+                            onAddVisaPage = { onCreated -> viewModel.addVisaPage(onCreated) },
                         )
                     } else {
                         TicketBoxScreen(tickets = tickets, stamps = stamps, sdk = sdk)

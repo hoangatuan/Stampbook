@@ -22,8 +22,10 @@ struct PassportView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                header
-                    .padding(.horizontal)
+                if store.pendingStampPlacement == nil {
+                    header
+                        .padding(.horizontal)
+                }
 
                 // V3 · 3D Hardcover Spine Flip page navigation with free-place stamps
                 PassportPageFlipView(
@@ -39,6 +41,7 @@ struct PassportView: View {
                         Task {
                             await store.placeStamp(
                                 stampId: pending.stampId,
+                                pageNumber: pageNumber,
                                 posX: posX,
                                 posY: posY
                             )
@@ -47,8 +50,9 @@ struct PassportView: View {
                 )
             }
             .background(Color(red: 0.91, green: 0.86, blue: 0.77))
-            .navigationTitle("Passport")
+            .navigationTitle(store.pendingStampPlacement == nil ? "Passport" : "")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(store.pendingStampPlacement == nil ? .visible : .hidden, for: .navigationBar)
         }
     }
 

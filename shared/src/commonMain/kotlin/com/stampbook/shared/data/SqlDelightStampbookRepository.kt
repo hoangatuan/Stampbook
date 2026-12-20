@@ -65,6 +65,7 @@ class SqlDelightStampbookRepository(
                 nationality_code = passport.nationalityCode,
                 holder_name = passport.holderName,
                 cover_variant = passport.coverVariant,
+                visa_page_count = passport.visaPageCount.toLong(),
             )
         }
     }
@@ -175,6 +176,30 @@ class SqlDelightStampbookRepository(
         }
     }
 
+    override suspend fun updateStampPlacement(
+        stampId: String,
+        pageNumber: Int,
+        slotIndex: Int,
+        posX: Double,
+        posY: Double,
+    ) {
+        withContext(Dispatchers.Default) {
+            queries.updateStampPlacement(
+                page_number = pageNumber.toLong(),
+                slot_index = slotIndex.toLong(),
+                pos_x = posX,
+                pos_y = posY,
+                id = stampId,
+            )
+        }
+    }
+
+    override suspend fun updateVisaPageCount(passportId: String, visaPageCount: Int) {
+        withContext(Dispatchers.Default) {
+            queries.updateVisaPageCount(visa_page_count = visaPageCount.toLong(), id = passportId)
+        }
+    }
+
     override suspend fun deleteStamp(id: String) {
         withContext(Dispatchers.Default) {
             queries.deleteStamp(id)
@@ -250,6 +275,7 @@ private fun PassportRow.toDomain() = Passport(
     nationalityCode = nationality_code,
     holderName = holder_name,
     coverVariant = cover_variant,
+    visaPageCount = visa_page_count.toInt().coerceAtLeast(1),
 )
 
 private fun Flight_ticket.toDomain() = FlightTicket(

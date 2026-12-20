@@ -150,14 +150,37 @@ final class StampbookStore: ObservableObject {
         }
     }
 
-    /// V3: Updates the stamp position after user taps to place it.
-    func placeStamp(stampId: String, posX: Double, posY: Double) async {
+    /// V3 Free-Place: place stamp on the visible visa page at (posX, posY).
+    func placeStamp(stampId: String, pageNumber: Int, posX: Double, posY: Double) async {
         do {
-            try await sdk.updateStampPosition(stampId: stampId, posX: posX, posY: posY)
+            try await sdk.placeStampOnPage(
+                stampId: stampId,
+                pageNumber: Int32(pageNumber),
+                posX: posX,
+                posY: posY
+            )
             pendingStampPlacement = nil
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    /// Add a blank visa page; returns the new page number.
+    func addVisaPage() async -> Int {
+        do {
+            let page = try await sdk.addVisaPage()
+            return Int(page)
+        } catch {
+            message = error.localizedDescription
+            return passportVisaPageCount
+        }
+    }
+
+    /// Effective visa page count (persisted + stamped).
+    var passportVisaPageCount: Int {
+        let stamped = stamps.map { Int($0.pageNumber) }.max() ?? 0
+        let persisted = Int(passport?.visaPageCount ?? 1)
+        return max(persisted, stamped, 1)
     }
 
     /// Cancel pending stamp placement without placing.

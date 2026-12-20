@@ -8,28 +8,36 @@ import com.stampbook.shared.model.StampTemplateCatalog
 import com.stampbook.shared.model.StampType
 
 /**
- * Places a new arrival stamp on the next free passport slot.
+ * Places a new arrival stamp into the passport.
  *
- * Layout: 4 stamps per page, pages numbered from 1, slots from 0 to 3.
+ * V3 Free-Place: stamps are not locked to a 4-per-page grid. New stamps are
+ * minted onto [preferredPage] (default page 1) with the next free slot index
+ * on that page. The UI then updates page + position when the user taps.
+ *
  * Rotation and art variant are derived from the ticket id so a stamp looks
  * the same on every launch.
- *
- * Phase 1: Art variant now maps to CountryStampTemplate shape for Style B
- * Illustrated Collector rendering.
  */
 class StampMintService(
     private val clock: EpochClock = SystemEpochClock,
-    private val stampsPerPage: Int = STAMPS_PER_PAGE,
 ) {
-    fun nextSlot(existing: List<PassportStamp>): Pair<Int, Int> {
-        val occupied = existing.map { it.pageNumber to it.slotIndex }.toSet()
-        var page = 1
-        while (true) {
-            for (slot in 0 until stampsPerPage) {
-                if ((page to slot) !in occupied) return page to slot
-            }
-            page += 1
-        }
+    /**
+     * Returns the next free (page, slot) pair on [preferredPage].
+     * Slots are unbounded — users may place as many stamps as they like on a page.
+     */
+    fun nextSlot(existing: List<PassportStamp>, preferredPage: Int = 1): Pair<Int, Int> {
+        val page = preferredPage.coerceAtLeast(1)
+        val usedSlots = existing.filter { it.pageNumber == page }.map { it.slotIndex }.toSet()
+        var slot = 0
+        while (slot in usedSlots) slot++
+        return page to slot
+    }
+
+    /** Next free slot index on a specific page (for free-place updates). */
+    fun nextSlotOnPage(existing: List<PassportStamp>, page: Int): Int {
+        val usedSlots = existing.filter { it.pageNumber == page }.map { it.slotIndex }.toSet()
+        var slot = 0
+        while (slot in usedSlots) slot++
+        return slot
     }
 
     fun mintArrivalStamp(
@@ -58,6 +66,7 @@ class StampMintService(
     }
 
     companion object {
+        /** @deprecated V3 Free-Place has no hard stamps-per-page lock. Kept for tests. */
         const val STAMPS_PER_PAGE = 4
 
         // Legacy art variants for backward compatibility

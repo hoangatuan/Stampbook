@@ -15,6 +15,8 @@ struct ContentView: View {
                 .tabItem { Label("Tickets", systemImage: "airplane") }
                 .tag(1)
         }
+        // Hide tab bar during stamp placement to free vertical space
+        .toolbar(store.pendingStampPlacement == nil ? .visible : .hidden, for: .tabBar)
         .overlay(alignment: .bottom) {
             if store.pendingStampPlacement == nil {
                 Button {

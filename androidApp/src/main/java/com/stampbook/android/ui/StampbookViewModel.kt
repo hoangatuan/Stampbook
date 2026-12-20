@@ -144,12 +144,27 @@ class StampbookViewModel(
         }
     }
 
-    /** V3: Updates the stamp position after user taps to place it. */
-    fun placeStamp(stampId: String, posX: Double, posY: Double) {
+    /** V3 Free-Place: place stamp on the currently visible visa page. */
+    fun placeStamp(stampId: String, pageNumber: Int, posX: Double, posY: Double) {
         viewModelScope.launch {
-            sdk.updateStampPosition(stampId, posX, posY)
+            sdk.placeStampOnPage(stampId, pageNumber, posX, posY)
             _pendingStampPlacement.value = null
         }
+    }
+
+    /** Add a blank visa page; returns the new page number. */
+    fun addVisaPage(onCreated: (Int) -> Unit) {
+        viewModelScope.launch {
+            val page = sdk.addVisaPage()
+            onCreated(page)
+        }
+    }
+
+    /** Effective visa page count (persisted + stamped). */
+    fun passportVisaPageCount(stamps: List<PassportStamp>, passport: Passport?): Int {
+        val stamped = stamps.maxOfOrNull { it.pageNumber } ?: 0
+        val persisted = passport?.visaPageCount ?: 1
+        return maxOf(persisted, stamped, 1)
     }
 
     /** Cancel pending stamp placement without placing. */
