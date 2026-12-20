@@ -337,20 +337,29 @@ struct IllustratedStampBadge: View {
 
 // MARK: - Octagon Shape
 
-private struct OctagonShape: Shape {
+private struct OctagonShape: InsettableShape {
+    var insetAmount: CGFloat = 0
+
     func path(in rect: CGRect) -> Path {
-        let inset = rect.width * 0.15
+        let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let cornerInset = insetRect.width * 0.15
         return Path { path in
-            path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + inset))
-            path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - inset))
-            path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.minX + inset, y: rect.maxY))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - inset))
-            path.addLine(to: CGPoint(x: rect.minX, y: rect.minY + inset))
+            path.move(to: CGPoint(x: insetRect.minX + cornerInset, y: insetRect.minY))
+            path.addLine(to: CGPoint(x: insetRect.maxX - cornerInset, y: insetRect.minY))
+            path.addLine(to: CGPoint(x: insetRect.maxX, y: insetRect.minY + cornerInset))
+            path.addLine(to: CGPoint(x: insetRect.maxX, y: insetRect.maxY - cornerInset))
+            path.addLine(to: CGPoint(x: insetRect.maxX - cornerInset, y: insetRect.maxY))
+            path.addLine(to: CGPoint(x: insetRect.minX + cornerInset, y: insetRect.maxY))
+            path.addLine(to: CGPoint(x: insetRect.minX, y: insetRect.maxY - cornerInset))
+            path.addLine(to: CGPoint(x: insetRect.minX, y: insetRect.minY + cornerInset))
             path.closeSubpath()
         }
+    }
+
+    func inset(by amount: CGFloat) -> some InsettableShape {
+        var shape = self
+        shape.insetAmount += amount
+        return shape
     }
 }
 
