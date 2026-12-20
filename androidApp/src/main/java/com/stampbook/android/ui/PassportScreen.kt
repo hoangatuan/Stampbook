@@ -57,6 +57,8 @@ fun PassportScreen(
             modifier = Modifier.fillMaxSize(),
             isStampPlacementMode = pendingStampPlacement != null,
             stampCountryCode = pendingStampPlacement?.countryCode,
+            pendingStampId = pendingStampPlacement?.stampId,
+            targetPage = pendingStampPlacement?.pageNumber ?: 1,
             onStampPlaced = { pageNumber, posX, posY ->
                 pendingStampPlacement?.let { pending ->
                     onStampPlaced?.invoke(pending.stampId, posX, posY)

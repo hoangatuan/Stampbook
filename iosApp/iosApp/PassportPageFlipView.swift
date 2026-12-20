@@ -15,13 +15,19 @@ struct PassportPageFlipView: View {
     // Stamp placement mode
     @Binding var isStampPlacementMode: Bool
     @Binding var stampCountryCode: String?
+    var pendingStampId: String?
+    var targetPage: Int
     var onStampPlaced: ((Int, Double, Double) -> Void)?
 
     init(isStampPlacementMode: Binding<Bool> = .constant(false),
          stampCountryCode: Binding<String?> = .constant(nil),
+         pendingStampId: String? = nil,
+         targetPage: Int = 1,
          onStampPlaced: ((Int, Double, Double) -> Void)? = nil) {
         self._isStampPlacementMode = isStampPlacementMode
         self._stampCountryCode = stampCountryCode
+        self.pendingStampId = pendingStampId
+        self.targetPage = targetPage
         self.onStampPlaced = onStampPlaced
     }
 
@@ -69,14 +75,28 @@ struct PassportPageFlipView: View {
             bottomPagerBar
         }
         .background(Color(red: 0.96, green: 0.94, blue: 0.90))
+        .onChange(of: isStampPlacementMode) { _, newValue in
+            if newValue && currentPage == 0 {
+                currentPage = max(1, targetPage)
+            }
+        }
+        .onAppear {
+            if isStampPlacementMode && currentPage == 0 {
+                currentPage = max(1, targetPage)
+            }
+        }
     }
 
     // MARK: - Top Navigation Bar
 
     private var topNavigationBar: some View {
         HStack {
-            if currentPage > 0 && !isStampPlacementMode {
-                Button(action: flipToPreviousPage) {
+            // Previous button: allow during placement mode if page > 1 (don't go back to cover)
+            if currentPage > 0 && (!isStampPlacementMode || currentPage > 1) {
+                Button(action: {
+                    if isStampPlacementMode && currentPage == 1 { return }
+                    flipToPreviousPage()
+                }) {
                     HStack(spacing: 4) {
                         Image(systemName: "chevron.left")
                         Text("Previous")
@@ -84,6 +104,7 @@ struct PassportPageFlipView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
                 }
+                .disabled(isStampPlacementMode && currentPage <= 1)
             } else {
                 Spacer().frame(width: 100)
             }
@@ -96,7 +117,8 @@ struct PassportPageFlipView: View {
 
             Spacer()
 
-            if currentPage < pageCount && !isStampPlacementMode {
+            // Next button: allow during placement mode
+            if currentPage < pageCount {
                 Button(action: flipToNextPage) {
                     HStack(spacing: 4) {
                         Text("Next")
@@ -105,14 +127,17 @@ struct PassportPageFlipView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(Color(red: 0.12, green: 0.16, blue: 0.27))
                 }
-            } else if isStampPlacementMode {
+            } else {
+                Spacer().frame(width: 50)
+            }
+
+            // Cancel button during placement mode
+            if isStampPlacementMode {
                 Button(action: { isStampPlacementMode = false; stampCountryCode = nil }) {
                     Text("Cancel")
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.red)
                 }
-            } else {
-                Spacer().frame(width: 100)
             }
         }
         .padding(.horizontal, 16)
@@ -132,7 +157,8 @@ struct PassportPageFlipView: View {
                               : Color.gray.opacity(0.3))
                         .frame(width: 10, height: 10)
                 }
-                .disabled(isFlipping || isStampPlacementMode)
+                // During placement mode, only disable cover (page 0)
+                .disabled(isFlipping || (isStampPlacementMode && page == 0))
             }
         }
         .padding(.vertical, 12)
@@ -311,7 +337,14 @@ struct PassportPageFlipView: View {
     }
 
     private func pageContentOverlay(page: Int, pageStamps: [PassportStamp], width: CGFloat, height: CGFloat) -> some View {
-        ZStack {
+        // Filter out the pending stamp (not yet placed)
+        let visibleStamps = pageStamps.filter { $0.id != pendingStampId }
+        // Stamps with default position go in the grid
+        let gridStamps = visibleStamps.filter { $0.posX == 0.5 && $0.posY == 0.5 }
+        // Stamps with custom position go in the free-place layer
+        let freePlacedStamps = visibleStamps.filter { $0.posX != 0.5 || $0.posY != 0.5 }
+
+        return ZStack {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Page \(page)")
                     .font(.caption)
@@ -321,7 +354,7 @@ struct PassportPageFlipView: View {
 
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     ForEach(0..<4, id: \.self) { slot in
-                        if let stamp = pageStamps.first(where: { Int($0.slotIndex) == slot }) {
+                        if let stamp = gridStamps.first(where: { Int($0.slotIndex) == slot }) {
                             IllustratedStampBadge(stamp: stamp)
                         } else {
                             EmptyStampSlot()
@@ -333,7 +366,7 @@ struct PassportPageFlipView: View {
                 Spacer()
             }
 
-            ForEach(pageStamps.filter { $0.posX != 0.5 || $0.posY != 0.5 }, id: \.id) { stamp in
+            ForEach(freePlacedStamps, id: \.id) { stamp in
                 IllustratedStampBadge(stamp: stamp)
                     .frame(width: 100, height: 100)
                     .position(

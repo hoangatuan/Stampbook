@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,6 +74,8 @@ fun PassportPageFlipScreen(
     sdk: StampbookSdk,
     isStampPlacementMode: Boolean = false,
     stampCountryCode: String? = null,
+    pendingStampId: String? = null,
+    targetPage: Int = 1,
     onStampPlaced: ((Int, Double, Double) -> Unit)? = null,
     onCancelStampPlacement: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -88,6 +91,13 @@ fun PassportPageFlipScreen(
         label = "flip-angle",
     )
 
+    // Auto-flip to target page when placement mode becomes active
+    LaunchedEffect(isStampPlacementMode) {
+        if (isStampPlacementMode && currentPage == 0) {
+            currentPage = maxOf(1, targetPage)
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -99,7 +109,8 @@ fun PassportPageFlipScreen(
             pageCount = pageCount,
             isStampPlacementMode = isStampPlacementMode,
             onPrevious = {
-                if (currentPage > 0 && !isFlipping) {
+                // During placement mode, don't go back to cover (page 0)
+                if (currentPage > 0 && !isFlipping && !(isStampPlacementMode && currentPage <= 1)) {
                     currentPage--
                 }
             },
@@ -146,6 +157,7 @@ fun PassportPageFlipScreen(
                         sdk = sdk,
                         currentPage = currentPage,
                         animatedAngle = animatedAngle,
+                        pendingStampId = pendingStampId,
                         isStampPlacementMode = isStampPlacementMode,
                         onStampPlaced = onStampPlaced,
                     )
@@ -156,6 +168,7 @@ fun PassportPageFlipScreen(
                         sdk = sdk,
                         currentPage = currentPage,
                         animatedAngle = animatedAngle,
+                        pendingStampId = pendingStampId,
                         isStampPlacementMode = isStampPlacementMode,
                         onStampPlaced = onStampPlaced,
                     )
@@ -202,8 +215,12 @@ private fun TopNavigationBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (currentPage > 0 && !isStampPlacementMode) {
-            TextButton(onClick = onPrevious) {
+        // Previous button: allow during placement mode if page > 1 (don't go back to cover)
+        if (currentPage > 0 && (!isStampPlacementMode || currentPage > 1)) {
+            TextButton(
+                onClick = onPrevious,
+                enabled = !(isStampPlacementMode && currentPage <= 1),
+            ) {
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                     contentDescription = null,
@@ -223,22 +240,24 @@ private fun TopNavigationBar(
             fontSize = 16.sp,
         )
 
-        if (isStampPlacementMode && onCancelStamp != null) {
-            TextButton(onClick = onCancelStamp) {
-                Text("Cancel", color = Color.Red, fontSize = 14.sp)
+        // Show Next and Cancel together during placement mode
+        Row {
+            if (currentPage < pageCount) {
+                TextButton(onClick = onNext) {
+                    Text("Next", color = Navy, fontSize = 14.sp)
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = Navy,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-        } else if (currentPage < pageCount) {
-            TextButton(onClick = onNext) {
-                Text("Next", color = Navy, fontSize = 14.sp)
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = Navy,
-                    modifier = Modifier.size(20.dp),
-                )
+            if (isStampPlacementMode && onCancelStamp != null) {
+                TextButton(onClick = onCancelStamp) {
+                    Text("Cancel", color = Color.Red, fontSize = 14.sp)
+                }
             }
-        } else {
-            Spacer(Modifier.width(100.dp))
         }
     }
 }
@@ -258,6 +277,8 @@ private fun BottomPagerBar(
         horizontalArrangement = Arrangement.Center,
     ) {
         (0..pageCount).forEach { page ->
+            // During placement mode, only disable cover (page 0)
+            val enabled = !(isStampPlacementMode && page == 0)
             Box(
                 modifier = Modifier
                     .padding(horizontal = 4.dp)
@@ -267,7 +288,7 @@ private fun BottomPagerBar(
                         if (page == currentPage) Navy
                         else Color.Gray.copy(alpha = 0.3f)
                     )
-                    .clickable(enabled = !isStampPlacementMode) { onPageSelect(page) },
+                    .clickable(enabled = enabled) { onPageSelect(page) },
             )
         }
     }
@@ -305,6 +326,7 @@ private fun SinglePageLayout(
     sdk: StampbookSdk,
     currentPage: Int,
     animatedAngle: Float,
+    pendingStampId: String?,
     isStampPlacementMode: Boolean,
     onStampPlaced: ((Int, Double, Double) -> Unit)?,
 ) {
@@ -331,6 +353,7 @@ private fun SinglePageLayout(
                     page = currentPage,
                     stamps = stamps.filter { it.pageNumber == currentPage },
                     sdk = sdk,
+                    pendingStampId = pendingStampId,
                     isStampPlacementMode = isStampPlacementMode,
                     onStampPlaced = { posX, posY ->
                         onStampPlaced?.invoke(currentPage, posX, posY)
@@ -348,6 +371,7 @@ private fun SpreadLayout(
     sdk: StampbookSdk,
     currentPage: Int,
     animatedAngle: Float,
+    pendingStampId: String?,
     isStampPlacementMode: Boolean,
     onStampPlaced: ((Int, Double, Double) -> Unit)?,
 ) {
@@ -372,6 +396,7 @@ private fun SpreadLayout(
                         page = currentPage,
                         stamps = stamps.filter { it.pageNumber == currentPage },
                         sdk = sdk,
+                        pendingStampId = pendingStampId,
                         isStampPlacementMode = isStampPlacementMode,
                         onStampPlaced = { posX, posY ->
                             onStampPlaced?.invoke(currentPage, posX, posY)
@@ -403,6 +428,7 @@ private fun SpreadLayout(
                     page = currentPage + 1,
                     stamps = stamps.filter { it.pageNumber == currentPage + 1 },
                     sdk = sdk,
+                    pendingStampId = pendingStampId,
                     isStampPlacementMode = isStampPlacementMode,
                     onStampPlaced = { posX, posY ->
                         onStampPlaced?.invoke(currentPage + 1, posX, posY)
@@ -470,10 +496,18 @@ private fun PassportPageContent(
     page: Int,
     stamps: List<PassportStamp>,
     sdk: StampbookSdk,
+    pendingStampId: String?,
     isStampPlacementMode: Boolean,
     onStampPlaced: (Double, Double) -> Unit,
 ) {
     val view = LocalView.current
+
+    // Filter out the pending stamp (not yet placed)
+    val visibleStamps = stamps.filter { it.id != pendingStampId }
+    // Stamps with default position go in the grid
+    val gridStamps = visibleStamps.filter { it.posX == 0.5 && it.posY == 0.5 }
+    // Stamps with custom position go in the free-place layer
+    val freePlacedStamps = visibleStamps.filter { it.posX != 0.5 || it.posY != 0.5 }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -523,14 +557,14 @@ private fun PassportPageContent(
 
             Spacer(Modifier.height(8.dp))
 
-            // 2x2 stamp grid
+            // 2x2 stamp grid: only stamps with default position (posX == 0.5 && posY == 0.5)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(4) { slot ->
-                    val stamp = stamps.firstOrNull { it.slotIndex == slot }
+                    val stamp = gridStamps.firstOrNull { it.slotIndex == slot }
                     if (stamp != null) {
                         IllustratedStampBadge(stamp = stamp, sdk = sdk)
                     } else {
@@ -540,8 +574,8 @@ private fun PassportPageContent(
             }
         }
 
-        // Free-placed stamps (posX != 0.5 || posY != 0.5)
-        stamps.filter { it.posX != 0.5 || it.posY != 0.5 }.forEach { stamp ->
+        // Free-placed stamps: stamps with custom position (posX != 0.5 || posY != 0.5)
+        freePlacedStamps.forEach { stamp ->
             Box(
                 modifier = Modifier
                     .size(100.dp)

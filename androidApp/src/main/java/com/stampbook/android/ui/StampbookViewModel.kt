@@ -93,8 +93,8 @@ class StampbookViewModel(
         originIata: String,
         destinationIata: String,
         flightDateIso: String,
-        airlineCode: String = "XX",
-        flightNumber: String = "000",
+        airlineCode: String = "",
+        flightNumber: String = "",
         seat: String? = null,
         gate: String? = null,
         onComplete: (Boolean) -> Unit,
@@ -104,8 +104,8 @@ class StampbookViewModel(
                 ?: passport.value?.displayName
                 ?: "TRAVELER"
             val input = ManualFlightInput(
-                airlineCode = airlineCode.ifEmpty { "XX" },
-                flightNumber = flightNumber.ifEmpty { "000" },
+                airlineCode = airlineCode,
+                flightNumber = flightNumber,
                 originIata = originIata,
                 destinationIata = destinationIata,
                 flightDateIso = flightDateIso,

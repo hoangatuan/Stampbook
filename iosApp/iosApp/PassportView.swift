@@ -29,6 +29,8 @@ struct PassportView: View {
                 PassportPageFlipView(
                     isStampPlacementMode: isStampPlacementMode,
                     stampCountryCode: stampCountryCode,
+                    pendingStampId: store.pendingStampPlacement?.stampId,
+                    targetPage: store.pendingStampPlacement?.pageNumber ?? 1,
                     onStampPlaced: { pageNumber, posX, posY in
                         guard let pending = store.pendingStampPlacement else { return }
                         Task {

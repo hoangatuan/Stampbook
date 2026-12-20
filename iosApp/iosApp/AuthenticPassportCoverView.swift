@@ -477,14 +477,16 @@ private struct VietnamRiceWreath: View {
 
     private func riceSheafPath(leftSide: Bool, width: CGFloat, height: CGFloat) -> Path {
         Path { path in
-            let xOffset: CGFloat = leftSide ? width * 0.15 : width * 0.85
-            let direction: CGFloat = leftSide ? 1 : -1
+            // Start from bottom, curve outward, and meet at top
+            let startX: CGFloat = leftSide ? width * 0.35 : width * 0.65
+            let direction: CGFloat = leftSide ? -1 : 1
 
             for i in 0..<8 {
                 let t = CGFloat(i) / 7.0
-                let y = height * (0.2 + t * 0.55)
-                let curve = sin(t * .pi) * width * 0.2 * direction
-                let x = xOffset + curve
+                let y = height * (0.75 - t * 0.55)
+                // Curve outward from center to form ( ) shape around the star
+                let curve = sin(t * .pi) * width * 0.25 * direction
+                let x = startX + curve
 
                 if i == 0 {
                     path.move(to: CGPoint(x: x, y: y))
@@ -492,8 +494,9 @@ private struct VietnamRiceWreath: View {
                     path.addLine(to: CGPoint(x: x, y: y))
                 }
 
-                let grainX = x + width * 0.03 * direction
-                let grainY = y - height * 0.02
+                // Rice grains pointing outward
+                let grainX = x + width * 0.04 * direction
+                let grainY = y + height * 0.02
                 path.addLine(to: CGPoint(x: grainX, y: grainY))
                 path.move(to: CGPoint(x: x, y: y))
             }
@@ -1043,7 +1046,6 @@ private struct BranchShape: Shape {
         Path { path in
             let w = rect.width
             let h = rect.height
-            let xBase: CGFloat = leftSide ? w * 0.15 : w * 0.85
             let direction: CGFloat = leftSide ? 1 : -1
 
             path.move(to: CGPoint(x: w / 2, y: h * 0.95))

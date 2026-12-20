@@ -101,15 +101,15 @@ final class StampbookStore: ObservableObject {
         originIata: String,
         destinationIata: String,
         flightDateIso: String,
-        airlineCode: String = "XX",
-        flightNumber: String = "000",
+        airlineCode: String = "",
+        flightNumber: String = "",
         seat: String? = nil,
         gate: String? = nil
     ) async -> Bool {
         let passengerName = passport?.holderName ?? passport?.displayName ?? "TRAVELER"
         let input = ManualFlightInput(
-            airlineCode: airlineCode.isEmpty ? "XX" : airlineCode,
-            flightNumber: flightNumber.isEmpty ? "000" : flightNumber,
+            airlineCode: airlineCode,
+            flightNumber: flightNumber,
             originIata: originIata,
             destinationIata: destinationIata,
             flightDateIso: flightDateIso,

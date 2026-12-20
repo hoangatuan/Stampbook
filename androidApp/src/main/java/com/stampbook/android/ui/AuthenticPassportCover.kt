@@ -550,15 +550,17 @@ private fun DrawScope.drawStar(color: Color, cx: Float, cy: Float, radius: Float
 }
 
 private fun DrawScope.drawWreathBranch(color: Color, isLeft: Boolean) {
-    val direction = if (isLeft) 1f else -1f
-    val xBase = if (isLeft) size.width * 0.15f else size.width * 0.85f
+    // Start from bottom, curve outward, and meet at top
+    val direction = if (isLeft) -1f else 1f
+    val startX = if (isLeft) size.width * 0.35f else size.width * 0.65f
 
     val path = Path()
     for (i in 0 until 8) {
         val t = i / 7f
-        val y = size.height * (0.2f + t * 0.5f)
-        val curve = sin(t * PI.toFloat()) * size.width * 0.2f * direction
-        val x = xBase + curve
+        val y = size.height * (0.75f - t * 0.55f)
+        // Curve outward from center to form ( ) shape around the star
+        val curve = sin(t * PI.toFloat()) * size.width * 0.25f * direction
+        val x = startX + curve
 
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
