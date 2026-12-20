@@ -393,7 +393,7 @@ struct PassportPageFlipView: View {
     /// Pick the candidate that maximizes minimum distance to existing stamps.
     private func openHintPosition(stamps: [PassportStamp], size: CGSize) -> CGPoint {
         let candidates: [(CGFloat, CGFloat)] = [
-            (0.72, 0.28), (0.72, 0.68), (0.28, 0.28), (0.28, 0.68),
+            (0.72, 0.28), (0.72, 0.68), (0.28, 0.28), (0.28, 0.68), (0.50, 0.50),
         ]
         let occupied = stamps.map {
             CGPoint(x: CGFloat($0.posX) * size.width, y: CGFloat($0.posY) * size.height)

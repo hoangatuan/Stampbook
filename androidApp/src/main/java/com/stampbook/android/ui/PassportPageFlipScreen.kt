@@ -922,6 +922,7 @@ private fun openHintPosition(
         0.72f to 0.68f,
         0.28f to 0.28f,
         0.28f to 0.68f,
+        0.50f to 0.50f,
     )
     var best = candidates.first()
     var bestScore = Float.NEGATIVE_INFINITY

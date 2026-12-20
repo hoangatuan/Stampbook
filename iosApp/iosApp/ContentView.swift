@@ -22,6 +22,8 @@ struct ContentView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // 58pt FAB + 28pt clearance so + never covers page footer / biometric chip
+                .padding(.bottom, isStampPlacementMode ? 0 : 86)
 
                 if !isStampPlacementMode {
                     Button {
@@ -82,9 +84,14 @@ struct ContentView: View {
         .padding(.top, 8)
         .padding(.bottom, 6)
         .background(
-            Color(red: 0.12, green: 0.16, blue: 0.27)
+            Color(hex: "#F9F5EC")
                 .ignoresSafeArea(edges: .bottom)
         )
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color(hex: "#EAE2D3"))
+                .frame(height: 1)
+        }
     }
 
     private func tabButton(title: String, systemImage: String, tag: Int) -> some View {
@@ -99,8 +106,8 @@ struct ContentView: View {
             }
             .foregroundStyle(
                 selectedTab == tag
-                    ? Color(red: 0.79, green: 0.64, blue: 0.15)
-                    : Color.white.opacity(0.55)
+                    ? Color(red: 0.12, green: 0.16, blue: 0.27)
+                    : Color(hex: "#8A8274")
             )
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)

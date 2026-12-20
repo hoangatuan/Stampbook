@@ -1,10 +1,12 @@
 package com.stampbook.android.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.outlined.AirplaneTicket
@@ -111,7 +113,15 @@ fun StampbookApp(sdk: StampbookSdk) {
                 // Hide bottom Passport/Tickets bar completely during stamp placement
                 bottomBar = {
                     if (pendingStampPlacement == null) {
-                        NavigationBar(containerColor = Navy) {
+                        NavigationBar(
+                            containerColor = Color(0xFFF9F5EC),
+                            contentColor = Navy,
+                            modifier = Modifier.border(
+                                width = 1.dp,
+                                color = Color(0xFFEAE2D3),
+                                shape = RoundedCornerShape(0),
+                            ),
+                        ) {
                             NavigationBarItem(
                                 selected = tab == 0,
                                 onClick = { tab = 0 },
