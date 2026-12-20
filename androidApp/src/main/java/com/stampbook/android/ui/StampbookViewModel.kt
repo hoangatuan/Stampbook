@@ -5,7 +5,10 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.stampbook.shared.StampbookSdk
 import com.stampbook.shared.domain.ImportOutcome
+import com.stampbook.shared.model.Airport
+import com.stampbook.shared.model.Airline
 import com.stampbook.shared.model.FlightTicket
+import com.stampbook.shared.model.ManualFlightInput
 import com.stampbook.shared.model.Passport
 import com.stampbook.shared.model.PassportStamp
 import com.stampbook.shared.model.SampleBoardingPass
@@ -16,8 +19,18 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+/** V3: Pending stamp placement after Create Flight → Save & Stamp. */
+data class PendingStampPlacement(
+    val stampId: String,
+    val countryCode: String,
+    val countryName: String,
+    val pageNumber: Int,
+    val originIata: String,
+    val destinationIata: String,
+)
+
 class StampbookViewModel(
-    private val sdk: StampbookSdk,
+    val sdk: StampbookSdk,
 ) : ViewModel() {
     val passport: StateFlow<Passport?> = sdk.observePassport()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -33,8 +46,22 @@ class StampbookViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _needsOnboarding = MutableStateFlow(true)
+    val needsOnboarding: StateFlow<Boolean> = _needsOnboarding.asStateFlow()
+
+    /** V3: Pending stamp placement for free-place mode. */
+    private val _pendingStampPlacement = MutableStateFlow<PendingStampPlacement?>(null)
+    val pendingStampPlacement: StateFlow<PendingStampPlacement?> = _pendingStampPlacement.asStateFlow()
+
     init {
-        viewModelScope.launch { sdk.bootstrap() }
+        viewModelScope.launch {
+            sdk.bootstrap()
+            _needsOnboarding.value = sdk.needsOnboarding()
+        }
+    }
+
+    fun completeOnboarding() {
+        _needsOnboarding.value = false
     }
 
     fun importSample(sampleId: String) {
@@ -51,6 +78,98 @@ class StampbookViewModel(
 
     fun clearMessage() {
         _message.value = null
+    }
+
+    // === Create Flight & Stamp Placement ===
+
+    fun searchAirports(query: String): List<Airport> = sdk.searchAirports(query)
+
+    fun allAirports(): List<Airport> = sdk.allAirports()
+
+    fun allAirlines(): List<Airline> = sdk.allAirlines()
+
+    fun airport(iata: String): Airport? = sdk.airport(iata)
+
+    /** Creates a flight from manual input. On success, sets up pendingStampPlacement for free-place mode. */
+    fun createFlight(
+        originIata: String,
+        destinationIata: String,
+        flightDateIso: String,
+        airlineCode: String = "",
+        flightNumber: String = "",
+        seat: String? = null,
+        gate: String? = null,
+        onComplete: (Boolean) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val passengerName = passport.value?.holderName
+                ?: passport.value?.displayName
+                ?: "TRAVELER"
+            val input = ManualFlightInput(
+                airlineCode = airlineCode,
+                flightNumber = flightNumber,
+                originIata = originIata,
+                destinationIata = destinationIata,
+                flightDateIso = flightDateIso,
+                seat = seat?.takeIf { it.isNotEmpty() },
+                gate = gate?.takeIf { it.isNotEmpty() },
+                cabinClass = null,
+                passengerName = passengerName,
+                pnr = null,
+            )
+            when (val outcome = sdk.importManual(input)) {
+                is ImportOutcome.Collected -> {
+                    val stamp = outcome.stamps.firstOrNull()
+                    if (stamp != null) {
+                        _pendingStampPlacement.value = PendingStampPlacement(
+                            stampId = stamp.id,
+                            countryCode = stamp.countryCode,
+                            countryName = stamp.countryName,
+                            pageNumber = stamp.pageNumber,
+                            originIata = originIata,
+                            destinationIata = destinationIata,
+                        )
+                    }
+                    onComplete(true)
+                }
+                is ImportOutcome.AlreadyCollected -> {
+                    _message.value = "That flight is already in your ticket box."
+                    onComplete(false)
+                }
+                is ImportOutcome.Failed -> {
+                    _message.value = outcome.message
+                    onComplete(false)
+                }
+            }
+        }
+    }
+
+    /** V3 Free-Place: place stamp on the currently visible visa page. */
+    fun placeStamp(stampId: String, pageNumber: Int, posX: Double, posY: Double) {
+        viewModelScope.launch {
+            sdk.placeStampOnPage(stampId, pageNumber, posX, posY)
+            _pendingStampPlacement.value = null
+        }
+    }
+
+    /** Add a blank visa page; returns the new page number. */
+    fun addVisaPage(onCreated: (Int) -> Unit) {
+        viewModelScope.launch {
+            val page = sdk.addVisaPage()
+            onCreated(page)
+        }
+    }
+
+    /** Effective visa page count (persisted + stamped). */
+    fun passportVisaPageCount(stamps: List<PassportStamp>, passport: Passport?): Int {
+        val stamped = stamps.maxOfOrNull { it.pageNumber } ?: 0
+        val persisted = passport?.visaPageCount ?: 1
+        return maxOf(persisted, stamped, 1)
+    }
+
+    /** Cancel pending stamp placement without placing. */
+    fun cancelStampPlacement() {
+        _pendingStampPlacement.value = null
     }
 
     private fun describe(outcome: ImportOutcome): String = when (outcome) {

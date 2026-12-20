@@ -12,7 +12,7 @@ class StampMintServiceTest {
     private val mint = StampMintService(clock = EpochClock { 1_700_000_000_000L })
 
     @Test
-    fun allocatesFourSlotsThenOpensTheNextPage() {
+    fun keepsMintingOnPreferredPageWithoutFourStampOverflow() {
         val existing = mutableListOf<PassportStamp>()
         repeat(4) { index ->
             val stamp = mint.mintArrivalStamp(ticket("t$index", "NRT"), existing)
@@ -20,9 +20,10 @@ class StampMintServiceTest {
             assertEquals(index, stamp.slotIndex)
             existing += stamp
         }
+        // V3 Free-Place: no rigid 4-per-page auto-overflow — 5th stays on page 1
         val fifth = mint.mintArrivalStamp(ticket("t4", "ZRH"), existing)
-        assertEquals(2, fifth.pageNumber)
-        assertEquals(0, fifth.slotIndex)
+        assertEquals(1, fifth.pageNumber)
+        assertEquals(4, fifth.slotIndex)
     }
 
     @Test

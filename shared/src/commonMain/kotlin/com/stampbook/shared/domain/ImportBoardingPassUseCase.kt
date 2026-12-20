@@ -109,24 +109,35 @@ class ImportBoardingPassUseCase(
         val flightNumber = input.flightNumber.trim()
         val date = IsoDate.parse(input.flightDateIso)
             ?: return ImportOutcome.Failed("Flight date must be YYYY-MM-DD.")
-        if (airlineCode.length !in 2..3) return ImportOutcome.Failed("Airline code looks invalid.")
+        // Airline code is optional; validate format only when provided
+        if (airlineCode.isNotEmpty() && airlineCode.length !in 2..3) {
+            return ImportOutcome.Failed("Airline code looks invalid.")
+        }
         if (origin.length != 3 || destination.length != 3) {
             return ImportOutcome.Failed("Airports must be 3-letter IATA codes.")
         }
-        if (flightNumber.isEmpty()) return ImportOutcome.Failed("Flight number is required.")
+        // Flight number is optional; validate format only when provided
+        // (no specific format validation needed for flight numbers)
 
-        val existing = repository.findTicketByFlight(flightNumber, date.toIsoString(), origin, destination)
-        if (existing != null) {
-            val stamp = repository.getStampForTicket(existing.id)
-            return ImportOutcome.AlreadyCollected(listOf(existing), listOfNotNull(stamp))
+        // Only check for duplicates when we have a flight number to match
+        if (flightNumber.isNotEmpty()) {
+            val existing = repository.findTicketByFlight(flightNumber, date.toIsoString(), origin, destination)
+            if (existing != null) {
+                val stamp = repository.getStampForTicket(existing.id)
+                return ImportOutcome.AlreadyCollected(listOf(existing), listOfNotNull(stamp))
+            }
         }
 
-        val airline = AirportDirectory.airlineOrFallback(airlineCode)
+        val airline = if (airlineCode.isNotEmpty()) {
+            AirportDirectory.airlineOrFallback(airlineCode)
+        } else {
+            null
+        }
         val ticket = FlightTicket(
             id = Ids.newId(),
             rawBcbp = null,
-            airlineCode = airline.iata,
-            airlineName = airline.name,
+            airlineCode = airline?.iata ?: "",
+            airlineName = airline?.name ?: "",
             flightNumber = flightNumber,
             originIata = origin,
             destinationIata = destination,

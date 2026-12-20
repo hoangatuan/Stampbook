@@ -1,0 +1,5 @@
+-- Migration v2 → v3: Add free-place stamp position fields.
+-- Stamps can now be placed anywhere on the page with normalized (0.0-1.0) coordinates.
+
+ALTER TABLE passport_stamp ADD COLUMN pos_x REAL NOT NULL DEFAULT 0.5;
+ALTER TABLE passport_stamp ADD COLUMN pos_y REAL NOT NULL DEFAULT 0.5;

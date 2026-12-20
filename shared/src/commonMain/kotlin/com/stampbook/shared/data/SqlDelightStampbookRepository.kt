@@ -62,6 +62,26 @@ class SqlDelightStampbookRepository(
                 cover_theme = passport.coverTheme,
                 home_airport_iata = passport.homeAirportIata,
                 created_at_epoch_ms = passport.createdAtEpochMs,
+                nationality_code = passport.nationalityCode,
+                holder_name = passport.holderName,
+                cover_variant = passport.coverVariant,
+                visa_page_count = passport.visaPageCount.toLong(),
+            )
+        }
+    }
+
+    override suspend fun updatePassportNationality(
+        passportId: String,
+        nationalityCode: String,
+        holderName: String,
+        coverVariant: String,
+    ) {
+        withContext(Dispatchers.Default) {
+            queries.updatePassportNationality(
+                nationality_code = nationalityCode,
+                holder_name = holderName,
+                cover_variant = coverVariant,
+                id = passportId,
             )
         }
     }
@@ -144,7 +164,39 @@ class SqlDelightStampbookRepository(
                 ticket_id = stamp.ticketId,
                 trip_id = stamp.tripId,
                 created_at_epoch_ms = stamp.createdAtEpochMs,
+                pos_x = stamp.posX,
+                pos_y = stamp.posY,
             )
+        }
+    }
+
+    override suspend fun updateStampPosition(stampId: String, posX: Double, posY: Double) {
+        withContext(Dispatchers.Default) {
+            queries.updateStampPosition(posX, posY, stampId)
+        }
+    }
+
+    override suspend fun updateStampPlacement(
+        stampId: String,
+        pageNumber: Int,
+        slotIndex: Int,
+        posX: Double,
+        posY: Double,
+    ) {
+        withContext(Dispatchers.Default) {
+            queries.updateStampPlacement(
+                page_number = pageNumber.toLong(),
+                slot_index = slotIndex.toLong(),
+                pos_x = posX,
+                pos_y = posY,
+                id = stampId,
+            )
+        }
+    }
+
+    override suspend fun updateVisaPageCount(passportId: String, visaPageCount: Int) {
+        withContext(Dispatchers.Default) {
+            queries.updateVisaPageCount(visa_page_count = visaPageCount.toLong(), id = passportId)
         }
     }
 
@@ -220,6 +272,10 @@ private fun PassportRow.toDomain() = Passport(
     coverTheme = cover_theme,
     homeAirportIata = home_airport_iata,
     createdAtEpochMs = created_at_epoch_ms,
+    nationalityCode = nationality_code,
+    holderName = holder_name,
+    coverVariant = cover_variant,
+    visaPageCount = visa_page_count.toInt().coerceAtLeast(1),
 )
 
 private fun Flight_ticket.toDomain() = FlightTicket(
@@ -256,6 +312,8 @@ private fun Passport_stamp.toDomain() = PassportStamp(
     ticketId = ticket_id,
     tripId = trip_id,
     createdAtEpochMs = created_at_epoch_ms,
+    posX = pos_x,
+    posY = pos_y,
 )
 
 private fun TripRow.toDomain() = Trip(

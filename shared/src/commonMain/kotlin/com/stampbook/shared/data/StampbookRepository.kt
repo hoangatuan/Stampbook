@@ -20,6 +20,12 @@ interface StampbookRepository {
 
     suspend fun getPassport(): Passport?
     suspend fun upsertPassport(passport: Passport)
+    suspend fun updatePassportNationality(
+        passportId: String,
+        nationalityCode: String,
+        holderName: String,
+        coverVariant: String,
+    )
 
     suspend fun getTicket(id: String): FlightTicket?
     suspend fun findTicketByFlight(
@@ -35,6 +41,10 @@ interface StampbookRepository {
     suspend fun getStamp(id: String): PassportStamp?
     suspend fun getStampForTicket(ticketId: String): PassportStamp?
     suspend fun insertStamp(stamp: PassportStamp)
+    suspend fun updateStampPosition(stampId: String, posX: Double, posY: Double)
+    /** V3 Free-Place: move stamp to a page + position, assigning a free slot on that page. */
+    suspend fun updateStampPlacement(stampId: String, pageNumber: Int, slotIndex: Int, posX: Double, posY: Double)
+    suspend fun updateVisaPageCount(passportId: String, visaPageCount: Int)
     suspend fun deleteStamp(id: String)
     suspend fun listStamps(): List<PassportStamp>
 

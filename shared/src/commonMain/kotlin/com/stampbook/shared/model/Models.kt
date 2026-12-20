@@ -25,6 +25,14 @@ data class Passport(
     val coverTheme: String,
     val homeAirportIata: String?,
     val createdAtEpochMs: Long,
+    /** V2: ISO-2 nationality code (e.g., "VN", "SG", "JP"). */
+    val nationalityCode: String?,
+    /** V2: Holder's name as displayed on passport cover. */
+    val holderName: String?,
+    /** V2: Cover variant for multi-variant countries (e.g., "VIETNAM_NAVY"). */
+    val coverVariant: String?,
+    /** V4: Number of visa pages (not including Cover). At least 1. */
+    val visaPageCount: Int = 1,
 )
 
 data class FlightTicket(
@@ -61,6 +69,10 @@ data class PassportStamp(
     val ticketId: String?,
     val tripId: String?,
     val createdAtEpochMs: Long,
+    /** V3: Normalized X position (0.0-1.0) for free-place stamps. */
+    val posX: Double = 0.5,
+    /** V3: Normalized Y position (0.0-1.0) for free-place stamps. */
+    val posY: Double = 0.5,
 )
 
 data class Trip(
