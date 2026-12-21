@@ -126,16 +126,29 @@ struct FlightReplayView: View {
 
     private func flightHUD(_ ticket: FlightTicket) -> some View {
         VStack(spacing: 6) {
-            Text("\(ticket.airlineName.isEmpty ? ticket.airlineCode : ticket.airlineName) · \(ticket.flightNumber)")
-                .font(.system(size: 14, weight: .semibold))
-            Text("\(ticket.originIata) → \(ticket.destinationIata) · \(ticket.flightDateIso)")
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
+            if let airlineLine = FlightDisplayText.airlineFlightLine(
+                airlineName: ticket.airlineName,
+                airlineCode: ticket.airlineCode,
+                flightNumber: ticket.flightNumber
+            ) {
+                Text(airlineLine)
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            Text(FlightDisplayText.joined(
+                "\(ticket.originIata) → \(ticket.destinationIata)",
+                ticket.flightDateIso
+            ))
+            .font(.system(size: 13, weight: .medium, design: .monospaced))
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .background(Color.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        )
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -149,9 +162,18 @@ struct FlightReplayView: View {
 
     private var controls: some View {
         VStack(spacing: 12) {
-            ProgressView(value: overallProgress)
-                .tint(brass)
-                .padding(.horizontal, 20)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.25))
+                        .frame(height: 6)
+                    Capsule()
+                        .fill(brass)
+                        .frame(width: max(6, geo.size.width * overallProgress), height: 6)
+                }
+            }
+            .frame(height: 6)
+            .padding(.horizontal, 20)
 
             HStack(spacing: 28) {
                 Button(action: previousLeg) {

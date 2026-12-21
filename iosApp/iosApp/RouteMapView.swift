@@ -57,7 +57,12 @@ struct RouteMapView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(Color.black.opacity(0.42), in: Capsule())
-                        .padding(.bottom, 12)
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        )
+                        // Sit above Apple Maps Legal attribution inside the clipped card.
+                        .padding(.bottom, 22)
                         .allowsHitTesting(false)
                 }
             }
@@ -172,12 +177,22 @@ struct FlightGlobeExpandSheet: View {
 
                 VStack(spacing: 10) {
                     if let ticket = tickets.first(where: { $0.id == (localSelectedId ?? selectedTicket?.id) }) {
-                        Text("\(ticket.airlineName) · \(ticket.flightNumber) · \(ticket.originIata) → \(ticket.destinationIata)")
+                        let airlineLine = FlightDisplayText.airlineFlightLine(
+                            airlineName: ticket.airlineName,
+                            airlineCode: ticket.airlineCode,
+                            flightNumber: ticket.flightNumber
+                        )
+                        let routeLine = FlightDisplayText.joined(
+                            airlineLine ?? "",
+                            "\(ticket.originIata) → \(ticket.destinationIata)"
+                        )
+                        Text(routeLine)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(Color.black.opacity(0.45), in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                     }
 
                     Text(kpiLabel)
@@ -186,8 +201,9 @@ struct FlightGlobeExpandSheet: View {
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
                         .background(Color.black.opacity(0.45), in: Capsule())
+                        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
                 }
-                .padding(.bottom, 28)
+                .padding(.bottom, 36)
             }
         }
         .onAppear {
