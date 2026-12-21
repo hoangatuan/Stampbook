@@ -1,4 +1,5 @@
 import MapKit
+import QuartzCore
 import Shared
 import SwiftUI
 import UIKit
@@ -220,28 +221,32 @@ final class GoldGlowArcRenderer: MKOverlayPathRenderer {
         }
         var coords = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: pointCount)
         polyline.getCoordinates(&coords, range: NSRange(location: 0, length: pointCount))
-        for (index, coord) in coords.enumerated() {
-            let mapPoint = MKMapPoint(coord)
-            let point = point(for: mapPoint)
+        // Cap vertices so camera animations stay smooth while still reading as a continuous arc.
+        let maxVertices = 72
+        let step = max(1, (pointCount - 1 + maxVertices - 1) / maxVertices)
+        var index = 0
+        while index < pointCount {
+            let point = point(for: MKMapPoint(coords[index]))
             if index == 0 {
                 path.move(to: point)
             } else {
                 path.addLine(to: point)
             }
+            if index >= pointCount - 1 { break }
+            index = min(index + step, pointCount - 1)
         }
         self.path = path
     }
 
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
-        createPath()
+        // Rely on MapKit's invalidatePath → createPath; avoid rebuilding every frame.
+        if path == nil { createPath() }
         guard let path else { return }
 
         let highlighted = arc.isSelected
         let dimmed = arc.isDimmed
-        // Wide translucent stroke for glow (no CG shadow — avoids beaded join artifacts).
         let glowWidth = (highlighted ? 14 : 8) / zoomScale
         let coreWidth = (highlighted ? 3.2 : 1.9) / zoomScale
-
         let glowAlpha: CGFloat = dimmed ? 0.10 : (highlighted ? 0.42 : 0.32)
         let coreAlpha: CGFloat = dimmed ? 0.22 : 1.0
         let core = highlighted ? FlightGlobeCamera.brightGold : FlightGlobeCamera.brass
@@ -250,7 +255,6 @@ final class GoldGlowArcRenderer: MKOverlayPathRenderer {
         context.setShouldAntialias(true)
         context.setLineCap(.round)
         context.setLineJoin(.round)
-        context.setMiterLimit(2)
 
         context.addPath(path)
         context.setStrokeColor(FlightGlobeCamera.brass.withAlphaComponent(glowAlpha).cgColor)
@@ -366,7 +370,7 @@ final class AirportAnnotationView: MKAnnotationView {
         // Stay visible at globe altitude — do not let MapKit cull colliding labels.
         displayPriority = .required
         collisionMode = .none
-        zPriority = .maxRecommended
+        zPriority = .max
         centerOffset = CGPoint(x: 18, y: -6)
 
         bounds = CGRect(x: 0, y: 0, width: 58, height: 20)
@@ -425,7 +429,7 @@ final class AirplaneAnnotationView: MKAnnotationView {
         canShowCallout = false
         displayPriority = .required
         collisionMode = .none
-        zPriority = .maxRecommended
+        zPriority = .max
         centerOffset = .zero
         bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
 
@@ -499,13 +503,19 @@ struct FlightGlobeMapView: UIViewRepresentable {
         map.showsTraffic = false
         map.isPitchEnabled = true
         map.overrideUserInterfaceStyle = .dark
+        // Deep space so unloaded tiles never flash light grey.
+        map.backgroundColor = UIColor(red: 0.020, green: 0.031, blue: 0.078, alpha: 1) // #050814
+        map.cameraZoomRange = MKMapView.CameraZoomRange(
+            minCenterCoordinateDistance: 900_000,
+            maxCenterCoordinateDistance: 22_000_000
+        )
 
         let config = MKImageryMapConfiguration(elevationStyle: .realistic)
         map.preferredConfiguration = config
 
         context.coordinator.mapView = map
         context.coordinator.applyInteractionMode(interactionMode, on: map)
-        context.coordinator.rebuildOverlays(
+        context.coordinator.installRoutes(
             routes: routes,
             tickets: tickets,
             selectedTicketId: selectedTicketId,
@@ -519,6 +529,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
             on: map
         )
         context.coordinator.lastCameraToken = cameraToken
+        context.coordinator.hasPresentedCamera = true
         return map
     }
 
@@ -528,25 +539,36 @@ struct FlightGlobeMapView: UIViewRepresentable {
 
         let routesChanged = coordinator.routesSignature != Self.signature(for: routes)
         let selectionChanged = coordinator.selectedTicketId != selectedTicketId
-        if routesChanged || selectionChanged {
-            coordinator.rebuildOverlays(
+
+        if routesChanged {
+            // Full rebuild only when the filtered route set changes.
+            coordinator.installRoutes(
                 routes: routes,
                 tickets: tickets,
                 selectedTicketId: selectedTicketId,
                 on: map
             )
+        } else if selectionChanged {
+            // Keep overlays/annotations alive — only refresh highlight + camera.
+            coordinator.applySelectionHighlight(
+                selectedTicketId: selectedTicketId,
+                tickets: tickets,
+                on: map
+            )
         }
 
-        if cameraToken != coordinator.lastCameraToken || routesChanged || selectionChanged {
-            if interactionMode != .replay {
-                coordinator.frameCamera(
-                    routes: routes,
-                    tickets: tickets,
-                    selectedTicketId: selectedTicketId,
-                    animated: true,
-                    on: map
-                )
-            }
+        let cameraTokenChanged = cameraToken != coordinator.lastCameraToken
+        if interactionMode != .replay, routesChanged || selectionChanged || cameraTokenChanged {
+            // First mount already framed in makeUIView; animate subsequent zooms only.
+            let animated = coordinator.hasPresentedCamera && (selectionChanged || cameraTokenChanged)
+            coordinator.frameCamera(
+                routes: routes,
+                tickets: tickets,
+                selectedTicketId: selectedTicketId,
+                animated: animated,
+                on: map
+            )
+            coordinator.hasPresentedCamera = true
             coordinator.lastCameraToken = cameraToken
         }
 
@@ -562,6 +584,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
         var routesSignature: String = ""
         var selectedTicketId: String?
         var lastCameraToken: Int = -1
+        var hasPresentedCamera = false
         private var airplaneAnnotation: AirplaneAnnotation?
         private var trailOverlay: ReplayTrailOverlay?
         private var trailTicketId: String?
@@ -578,7 +601,8 @@ struct FlightGlobeMapView: UIViewRepresentable {
             map.isUserInteractionEnabled = interactive
         }
 
-        func rebuildOverlays(
+        /// Full install when the filtered route set changes.
+        func installRoutes(
             routes: [FlightRoutePair],
             tickets: [FlightTicket],
             selectedTicketId: String?,
@@ -591,9 +615,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
             map.removeAnnotations(map.annotations.filter { !($0 is AirplaneAnnotation) })
 
             let selected = tickets.first { $0.id == selectedTicketId }
-            let selectedKey = selected.map {
-                "\($0.originIata.uppercased())|\($0.destinationIata.uppercased())"
-            }
+            let selectedKey = Self.routeKey(for: selected)
 
             for route in routes {
                 let key = "\(route.originIata.uppercased())|\(route.destinationIata.uppercased())"
@@ -625,17 +647,71 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 for end in ends {
                     let code = end.0.uppercased()
                     if !seen.insert(code).inserted { continue }
-                    let highlighted = selected.map {
-                        code == $0.originIata.uppercased() || code == $0.destinationIata.uppercased()
-                    } ?? true
+                    let highlighted = Self.airportHighlighted(
+                        code: code,
+                        selected: selected,
+                        hasSelection: selectedTicketId != nil
+                    )
                     let annotation = AirportAnnotation(
                         iata: code,
                         coordinate: CLLocationCoordinate2D(latitude: end.1, longitude: end.2),
-                        isHighlighted: selectedTicketId == nil || highlighted
+                        isHighlighted: highlighted
                     )
                     map.addAnnotation(annotation)
                 }
             }
+        }
+
+        /// In-place highlight update — no overlay/annotation teardown during camera zoom.
+        func applySelectionHighlight(
+            selectedTicketId: String?,
+            tickets: [FlightTicket],
+            on map: MKMapView
+        ) {
+            self.selectedTicketId = selectedTicketId
+            let selected = tickets.first { $0.id == selectedTicketId }
+            let selectedKey = Self.routeKey(for: selected)
+
+            for case let arc as FlightArcOverlay in map.overlays {
+                let isSelected = selectedKey == arc.routeKey
+                let isDimmed = selectedTicketId != nil && !isSelected
+                guard arc.isSelected != isSelected || arc.isDimmed != isDimmed else { continue }
+                arc.isSelected = isSelected
+                arc.isDimmed = isDimmed
+                if let renderer = map.renderer(for: arc) as? GoldGlowArcRenderer {
+                    // Geometry unchanged — redraw styles only (do not invalidatePath).
+                    renderer.setNeedsDisplay()
+                }
+            }
+
+            for annotation in map.annotations {
+                guard let airport = annotation as? AirportAnnotation else { continue }
+                let highlighted = Self.airportHighlighted(
+                    code: airport.iata,
+                    selected: selected,
+                    hasSelection: selectedTicketId != nil
+                )
+                guard airport.isHighlighted != highlighted else { continue }
+                airport.isHighlighted = highlighted
+                if let view = map.view(for: airport) as? AirportAnnotationView {
+                    view.apply(airport)
+                }
+            }
+        }
+
+        private static func routeKey(for ticket: FlightTicket?) -> String? {
+            guard let ticket else { return nil }
+            return "\(ticket.originIata.uppercased())|\(ticket.destinationIata.uppercased())"
+        }
+
+        private static func airportHighlighted(
+            code: String,
+            selected: FlightTicket?,
+            hasSelection: Bool
+        ) -> Bool {
+            guard hasSelection, let selected else { return true }
+            return code == selected.originIata.uppercased()
+                || code == selected.destinationIata.uppercased()
         }
 
         func frameCamera(
@@ -656,14 +732,26 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 let dest = CLLocationCoordinate2D(latitude: originRoute.destLat, longitude: originRoute.destLon)
                 camera = FlightGlobeCamera.cameraFraming(
                     coordinates: [origin, dest],
-                    pitch: 50,
-                    distanceMultiplier: 1.75,
+                    pitch: 46,
+                    distanceMultiplier: 1.85,
                     minimumDistance: FlightGlobeCamera.minimumScenicDistance
                 )
             } else {
-                camera = FlightGlobeCamera.cameraFraming(routes: routes, pitch: 52)
+                // Milder pitch keeps horizon tiles happier while spinning.
+                camera = FlightGlobeCamera.cameraFraming(routes: routes, pitch: 48)
+            }
+
+            // Drive MapKit camera directly — avoid nesting under SwiftUI withAnimation.
+            CATransaction.begin()
+            CATransaction.setDisableActions(!animated)
+            if animated {
+                CATransaction.setAnimationDuration(0.55)
+                CATransaction.setAnimationTimingFunction(
+                    CAMediaTimingFunction(name: .easeInEaseOut)
+                )
             }
             map.setCamera(camera, animated: animated)
+            CATransaction.commit()
         }
 
         func updateReplay(_ snapshot: FlightGlobeMapView.ReplayProgressSnapshot?, on map: MKMapView) {

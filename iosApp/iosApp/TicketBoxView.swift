@@ -54,7 +54,9 @@ struct TicketBoxView: View {
                                 replayTitle: replayTitle,
                                 canReplay: canReplay,
                                 onClearSelection: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    var transaction = Transaction()
+                                    transaction.disablesAnimations = true
+                                    withTransaction(transaction) {
                                         selectedTicketId = nil
                                     }
                                 },
@@ -75,7 +77,13 @@ struct TicketBoxView: View {
                                 originCity: { store.cityForAirport($0.originIata) },
                                 destinationCity: { store.cityForAirport($0.destinationIata) },
                                 onSelect: { ticket in
-                                    selectedTicketId = selectedTicketId == ticket.id ? nil : ticket.id
+                                    // Update selection outside SwiftUI animation so MapKit
+                                    // camera zoom isn't fighting withTransaction / withAnimation.
+                                    var transaction = Transaction()
+                                    transaction.disablesAnimations = true
+                                    withTransaction(transaction) {
+                                        selectedTicketId = selectedTicketId == ticket.id ? nil : ticket.id
+                                    }
                                 }
                             )
                         }

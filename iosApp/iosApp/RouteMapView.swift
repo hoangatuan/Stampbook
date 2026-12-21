@@ -128,9 +128,11 @@ struct FlightGlobeExpandSheet: View {
     @State private var cameraToken = 0
     @State private var localSelectedId: String?
 
+    private let spaceBlack = Color(hex: "#050814")
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            spaceBlack.ignoresSafeArea()
 
             FlightGlobeMapView(
                 routes: routes,
@@ -141,6 +143,7 @@ struct FlightGlobeExpandSheet: View {
                 replayProgress: nil
             )
             .ignoresSafeArea()
+            .background(spaceBlack)
 
             VStack {
                 HStack {
@@ -206,9 +209,11 @@ struct FlightGlobeExpandSheet: View {
                 .padding(.bottom, 36)
             }
         }
+        .background(spaceBlack.ignoresSafeArea())
         .onAppear {
+            // Seed selection only — makeUIView already frames non-animated; do not bump
+            // cameraToken here (that re-triggered an animated zoom while tiles streamed).
             localSelectedId = selectedTicket?.id
-            cameraToken += 1
         }
     }
 }

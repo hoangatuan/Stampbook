@@ -63,10 +63,11 @@ private struct WalletPassCard: View {
         )
         .shadow(color: .black.opacity(expanded ? 0.16 : 0.08), radius: expanded ? 10 : 4, y: expanded ? 4 : 2)
         .offset(y: expanded ? -4 : 0)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: expanded)
         .onTapGesture {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
-                onTap()
-            }
+            // Selection updates in the parent (optionally with disabled transactions)
+            // so MapKit camera work isn't nested under this spring.
+            onTap()
         }
     }
 

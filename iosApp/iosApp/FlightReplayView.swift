@@ -53,9 +53,11 @@ struct FlightReplayView: View {
         )
     }
 
+    private let spaceBlack = Color(hex: "#050814")
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            spaceBlack.ignoresSafeArea()
 
             FlightGlobeMapView(
                 routes: routes,
@@ -66,6 +68,7 @@ struct FlightReplayView: View {
                 replayProgress: replaySnapshot
             )
             .ignoresSafeArea()
+            .background(spaceBlack)
 
             VStack(spacing: 0) {
                 topBar
