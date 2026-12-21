@@ -203,10 +203,9 @@ final class GoldGlowArcRenderer: MKOverlayPathRenderer {
         self.path = path
     }
 
-    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale) {
+    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         createPath()
         guard let path else { return }
-        guard let context = UIGraphicsGetCurrentContext() else { return }
 
         let highlighted = arc.isSelected
         let dimmed = arc.isDimmed
@@ -288,10 +287,9 @@ final class ReplayTrailRenderer: MKOverlayPathRenderer {
         self.path = path
     }
 
-    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale) {
+    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         createPath()
         guard let path else { return }
-        guard let context = UIGraphicsGetCurrentContext() else { return }
         context.saveGState()
         context.setLineCap(.round)
         context.setLineJoin(.round)
