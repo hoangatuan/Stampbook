@@ -11,6 +11,16 @@ import com.stampbook.shared.domain.ImportBoardingPassUseCase
 import com.stampbook.shared.domain.ImportOutcome
 import com.stampbook.shared.domain.StampMintService
 import com.stampbook.shared.domain.SystemEpochClock
+import com.stampbook.shared.geo.FlightDistance
+import com.stampbook.shared.geo.FlightRoutePair
+import com.stampbook.shared.geo.GeoBounds
+import com.stampbook.shared.geo.LatLon
+import com.stampbook.shared.geo.MapProjection
+import com.stampbook.shared.geo.ProjectedPoint
+import com.stampbook.shared.geo.TicketTravelInfo
+import com.stampbook.shared.geo.TicketYearStats
+import com.stampbook.shared.geo.TravelStats
+import com.stampbook.shared.geo.VisitedCountrySummary
 import com.stampbook.shared.model.Airline
 import com.stampbook.shared.model.AirlineLiveryCatalog
 import com.stampbook.shared.model.AirlineLiveryPalette
@@ -101,6 +111,61 @@ class StampbookSdk(
 
     /** Get city name for an airport IATA code. */
     fun cityForAirport(iata: String): String = AirportDirectory.airport(iata)?.city ?: iata
+
+    // === Offline flight distance & travel stats (Phase 2 UI) ===
+
+    /** Rounded great-circle km between two IATA airports (`0` if either is unknown). */
+    fun flightDistanceKm(originIata: String, destinationIata: String): Int =
+        FlightDistance.distanceBetweenAirports(originIata, destinationIata)
+
+    fun ticketTravelInfo(ticket: FlightTicket, stamps: List<PassportStamp>): TicketTravelInfo =
+        TravelStats.ticketTravelInfo(ticket, stamps)
+
+    fun stampedPageForTicket(ticketId: String, stamps: List<PassportStamp>): Int? =
+        TravelStats.stampedPageForTicket(ticketId, stamps)
+
+    fun stampedBadgeLabel(page: Int?): String = TravelStats.stampedBadgeLabel(page)
+
+    fun formatKm(km: Int): String = TravelStats.formatKm(km)
+
+    fun routePillLabel(originIata: String, destinationIata: String, km: Int): String =
+        TravelStats.routePillLabel(originIata, destinationIata, km)
+
+    fun kpiStripLabel(stats: TicketYearStats): String = TravelStats.kpiStripLabel(stats)
+
+    fun availableFlightYears(tickets: List<FlightTicket>): List<Int> =
+        TravelStats.availableYears(tickets)
+
+    fun ticketStatsForYear(tickets: List<FlightTicket>, yearFilter: String? = null): TicketYearStats =
+        TravelStats.ticketStatsForYear(tickets, yearFilter)
+
+    fun filterTicketsByYear(tickets: List<FlightTicket>, yearFilter: String?): List<FlightTicket> =
+        TravelStats.filterTicketsByYear(tickets, yearFilter)
+
+    fun passportCountrySummaries(stamps: List<PassportStamp>): List<VisitedCountrySummary> =
+        TravelStats.passportCountrySummaries(stamps)
+
+    fun passportProgressCaption(stamps: List<PassportStamp>): String =
+        TravelStats.passportProgressCaption(stamps)
+
+    fun passportProgressFraction(stamps: List<PassportStamp>): Float =
+        TravelStats.passportProgressFraction(stamps)
+
+    fun flagEmoji(iso2: String): String = TravelStats.flagEmoji(iso2)
+
+    fun mapBoundsForRoutes(routes: List<FlightRoutePair>): GeoBounds =
+        MapProjection.boundsForRoutes(routes)
+
+    fun projectOnMap(lat: Double, lon: Double, bounds: GeoBounds): ProjectedPoint =
+        MapProjection.project(lat, lon, bounds)
+
+    fun greatCirclePoints(
+        lat1: Double,
+        lon1: Double,
+        lat2: Double,
+        lon2: Double,
+        steps: Int = 48,
+    ): List<LatLon> = MapProjection.greatCirclePoints(lat1, lon1, lat2, lon2, steps)
 
     /**
      * Generate a simplified MRZ-style preview for the passport bio-data page.
