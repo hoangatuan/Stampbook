@@ -1,11 +1,12 @@
-import SwiftUI
 import Shared
+import SwiftUI
 
 struct TicketBoxView: View {
     @EnvironmentObject private var store: StampbookStore
     @State private var yearFilter: String = "All"
     @State private var selectedTicketId: String?
     @State private var showExpandedMap = false
+    @State private var showReplay = false
 
     private var yearOptions: [String] {
         ["All"] + store.availableFlightYears().map(String.init)
@@ -23,10 +24,12 @@ struct TicketBoxView: View {
         visibleTickets.first { $0.id == selectedTicketId }
     }
 
-    private var routePill: String? {
-        guard let ticket = selectedTicket else { return nil }
-        let km = store.flightDistanceKm(origin: ticket.originIata, destination: ticket.destinationIata)
-        return store.routePillLabel(origin: ticket.originIata, destination: ticket.destinationIata, km: km)
+    private var replayTitle: String {
+        yearFilter == "All" ? "Replay All" : "Replay \(yearFilter)"
+    }
+
+    private var canReplay: Bool {
+        !visibleTickets.isEmpty
     }
 
     var body: some View {
@@ -45,15 +48,18 @@ struct TicketBoxView: View {
                             yearFilterRow
                             RouteMapView(
                                 routes: Array(stats.routes),
+                                tickets: visibleTickets,
                                 selectedTicket: selectedTicket,
                                 kpiLabel: store.kpiStripLabel(for: stats),
-                                routePill: routePill,
+                                replayTitle: replayTitle,
+                                canReplay: canReplay,
                                 onClearSelection: {
                                     withAnimation(.easeInOut(duration: 0.2)) {
                                         selectedTicketId = nil
                                     }
                                 },
-                                onExpand: { showExpandedMap = true }
+                                onExpand: { showExpandedMap = true },
+                                onReplay: { showReplay = true }
                             )
                             .padding(.horizontal, 4)
 
@@ -80,26 +86,34 @@ struct TicketBoxView: View {
             }
             .background(Color(hex: "#F5EFE4"))
             .toolbar(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showExpandedMap) {
-                NavigationStack {
-                    RouteMapView(
-                        routes: Array(stats.routes),
-                        selectedTicket: selectedTicket,
-                        kpiLabel: store.kpiStripLabel(for: stats),
-                        routePill: routePill,
-                        onClearSelection: { selectedTicketId = nil },
-                        onExpand: { showExpandedMap = false }
-                    )
-                    .padding()
-                    .background(Color(hex: "#F5EFE4"))
-                    .navigationTitle("Route Map")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("Done") { showExpandedMap = false }
+            .fullScreenCover(isPresented: $showExpandedMap) {
+                FlightGlobeExpandSheet(
+                    routes: Array(stats.routes),
+                    tickets: visibleTickets,
+                    selectedTicket: selectedTicket,
+                    kpiLabel: store.kpiStripLabel(for: stats),
+                    replayTitle: replayTitle,
+                    canReplay: canReplay,
+                    onReplay: {
+                        showExpandedMap = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            showReplay = true
                         }
-                    }
-                }
+                    },
+                    onDismiss: { showExpandedMap = false }
+                )
+            }
+            .fullScreenCover(isPresented: $showReplay) {
+                FlightReplayView(
+                    tickets: visibleTickets,
+                    routes: Array(stats.routes),
+                    yearLabel: yearFilter == "All" ? "All" : yearFilter,
+                    formatKm: { store.formatKm($0) },
+                    distanceKm: {
+                        store.flightDistanceKm(origin: $0.originIata, destination: $0.destinationIata)
+                    },
+                    onClose: { showReplay = false }
+                )
             }
             .onChange(of: yearFilter) { _, _ in
                 selectedTicketId = nil

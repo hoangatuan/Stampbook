@@ -22,6 +22,9 @@
 		A10000000000000000000025 /* ThermalBoardingPassView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000035 /* ThermalBoardingPassView.swift */; };
 		A10000000000000000000027 /* RouteMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000037 /* RouteMapView.swift */; };
 		A10000000000000000000028 /* WalletPassStackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000038 /* WalletPassStackView.swift */; };
+		A10000000000000000000029 /* FlightGlobeMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000039 /* FlightGlobeMapView.swift */; };
+		A1000000000000000000002A /* FlightReplayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003A /* FlightReplayView.swift */; };
+		A1000000000000000000002B /* MapKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1000000000000000000003B /* MapKit.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +46,9 @@
 		A10000000000000000000036 /* CreateFlightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateFlightSheet.swift; sourceTree = "<group>"; };
 		A10000000000000000000037 /* RouteMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapView.swift; sourceTree = "<group>"; };
 		A10000000000000000000038 /* WalletPassStackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletPassStackView.swift; sourceTree = "<group>"; };
+		A10000000000000000000039 /* FlightGlobeMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightGlobeMapView.swift; sourceTree = "<group>"; };
+		A1000000000000000000003A /* FlightReplayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightReplayView.swift; sourceTree = "<group>"; };
+		A1000000000000000000003B /* MapKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MapKit.framework; path = System/Library/Frameworks/MapKit.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -50,6 +56,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1000000000000000000002B /* MapKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -61,8 +68,17 @@
 			children = (
 				A10000000000000000000019 /* Config.xcconfig */,
 				A10000000000000000000091 /* iosApp */,
+				A10000000000000000000093 /* Frameworks */,
 				A10000000000000000000092 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000093 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000000000000000003B /* MapKit.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 		A10000000000000000000091 /* iosApp */ = {
@@ -81,6 +97,8 @@
 				A10000000000000000000034 /* IllustratedStampBadge.swift */,
 				A10000000000000000000035 /* ThermalBoardingPassView.swift */,
 				A10000000000000000000037 /* RouteMapView.swift */,
+				A10000000000000000000039 /* FlightGlobeMapView.swift */,
+				A1000000000000000000003A /* FlightReplayView.swift */,
 				A10000000000000000000038 /* WalletPassStackView.swift */,
 				A10000000000000000000017 /* Assets.xcassets */,
 				A10000000000000000000018 /* Info.plist */,
@@ -201,6 +219,8 @@
 				A10000000000000000000024 /* IllustratedStampBadge.swift in Sources */,
 				A10000000000000000000025 /* ThermalBoardingPassView.swift in Sources */,
 				A10000000000000000000027 /* RouteMapView.swift in Sources */,
+				A10000000000000000000029 /* FlightGlobeMapView.swift in Sources */,
+				A1000000000000000000002A /* FlightReplayView.swift in Sources */,
 				A10000000000000000000028 /* WalletPassStackView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

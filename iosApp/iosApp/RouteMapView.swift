@@ -1,194 +1,198 @@
-import SwiftUI
 import Shared
+import SwiftUI
 
-/// Square dark-navy route map with brass great-circle arcs and linked spotlight.
+/// 1:1 Tickets hero card — MapKit 3D satellite globe with brass arcs, Replay, Expand, KPI.
 struct RouteMapView: View {
     let routes: [FlightRoutePair]
+    let tickets: [FlightTicket]
     let selectedTicket: FlightTicket?
     let kpiLabel: String
-    let routePill: String?
+    let replayTitle: String
+    let canReplay: Bool
     let onClearSelection: () -> Void
     let onExpand: () -> Void
+    let onReplay: () -> Void
 
-    private let mapNavy = Color(hex: "#1A2B4C")
+    @State private var cameraToken = 0
+
     private let brass = Color(hex: "#C9A227")
-    private let brightGold = Color(hex: "#F5D061")
-    private let goldBorder = Color(hex: "#C9A227").opacity(0.55)
-
-    private var bounds: GeoBounds {
-        // Kotlin default args do not bridge to Swift — pass padding/min span explicitly.
-        MapProjection.shared.boundsForRoutes(
-            routes: routes,
-            paddingFraction: 0.18,
-            minSpanDegrees: 28.0
-        )
-    }
 
     var body: some View {
         GeometryReader { geo in
             let size = min(geo.size.width, geo.size.height)
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(mapNavy)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .stroke(goldBorder, lineWidth: 1)
-                    )
-
-                Canvas { context, canvasSize in
-                    drawGraticule(context: context, size: canvasSize)
-                    drawCoastSilhouette(context: context, size: canvasSize)
-                    drawRoutes(context: context, size: canvasSize)
-                    drawAirports(context: context, size: canvasSize)
-                }
+            ZStack {
+                FlightGlobeMapView(
+                    routes: routes,
+                    tickets: tickets,
+                    selectedTicketId: selectedTicket?.id,
+                    interactionMode: .preview,
+                    cameraToken: cameraToken,
+                    replayProgress: nil
+                )
                 .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .onTapGesture { onClearSelection() }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(brass.opacity(0.45), lineWidth: 1)
+                )
+                // Absorb pans so the parent ScrollView stays smooth; taps clear selection.
+                .overlay {
+                    Color.clear
+                        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .onTapGesture { onClearSelection() }
+                }
 
-                if let routePill {
-                    Text(routePill)
+                VStack {
+                    HStack(alignment: .top) {
+                        replayButton
+                        Spacer()
+                        expandButton
+                    }
+                    .padding(10)
+
+                    Spacer()
+
+                    Text(kpiLabel)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color(hex: "#1F2A44"))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.92), in: Capsule())
-                        .padding(12)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Color.black.opacity(0.42), in: Capsule())
+                        .padding(.bottom, 12)
                         .allowsHitTesting(false)
                 }
-
-                Button(action: onExpand) {
-                    Text("⤢")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.9))
-                        .frame(width: 34, height: 34)
-                        .background(Color.black.opacity(0.28), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .padding(10)
-
-                Text(kpiLabel)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color.black.opacity(0.38))
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .clipShape(
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 0,
-                            bottomLeadingRadius: 20,
-                            bottomTrailingRadius: 20,
-                            topTrailingRadius: 0,
-                            style: .continuous
-                        )
-                    )
-                    .allowsHitTesting(false)
             }
             .frame(width: size, height: size)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-    }
-
-    private func drawGraticule(context: GraphicsContext, size: CGSize) {
-        var path = Path()
-        for i in 1..<6 {
-            let x = size.width * CGFloat(i) / 6
-            path.move(to: CGPoint(x: x, y: 0))
-            path.addLine(to: CGPoint(x: x, y: size.height))
-            let y = size.height * CGFloat(i) / 6
-            path.move(to: CGPoint(x: 0, y: y))
-            path.addLine(to: CGPoint(x: size.width, y: y))
+        .onChange(of: selectedTicket?.id) { _, _ in
+            cameraToken += 1
         }
-        context.stroke(path, with: .color(.white.opacity(0.07)), lineWidth: 1)
-    }
-
-    private func drawCoastSilhouette(context: GraphicsContext, size: CGSize) {
-        let blobs: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (0.12, 0.28, 0.22, 0.18),
-            (0.38, 0.22, 0.18, 0.14),
-            (0.58, 0.35, 0.28, 0.20),
-            (0.72, 0.55, 0.16, 0.18),
-            (0.22, 0.62, 0.20, 0.14),
-        ]
-        for blob in blobs {
-            let rect = CGRect(
-                x: size.width * blob.0,
-                y: size.height * blob.1,
-                width: size.width * blob.2,
-                height: size.height * blob.3
-            )
-            context.fill(Path(ellipseIn: rect), with: .color(.white.opacity(0.045)))
+        .onChange(of: routesSignature) { _, _ in
+            cameraToken += 1
         }
     }
 
-    private func drawRoutes(context: GraphicsContext, size: CGSize) {
-        let selectedOrigin = selectedTicket?.originIata.uppercased()
-        let selectedDest = selectedTicket?.destinationIata.uppercased()
+    private var routesSignature: String {
+        routes.map { "\($0.originIata)-\($0.destinationIata)" }.joined(separator: "|")
+    }
 
-        for route in routes {
-            let isSelected = selectedOrigin == route.originIata.uppercased()
-                && selectedDest == route.destinationIata.uppercased()
-            let dimmed = selectedTicket != nil && !isSelected
-            let points = MapProjection.shared.greatCirclePoints(
-                lat1: route.originLat,
-                lon1: route.originLon,
-                lat2: route.destLat,
-                lon2: route.destLon,
-                steps: 48
+    private var replayButton: some View {
+        Button(action: onReplay) {
+            HStack(spacing: 6) {
+                Image(systemName: "play.fill")
+                    .font(.system(size: 11, weight: .bold))
+                Text(replayTitle)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(brass.opacity(canReplay ? 1 : 0.35), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!canReplay)
+        .opacity(canReplay ? 1 : 0)
+        .accessibilityLabel(replayTitle)
+    }
+
+    private var expandButton: some View {
+        Button(action: onExpand) {
+            Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+                .frame(width: 34, height: 34)
+                .background(Color.black.opacity(0.36), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Expand globe")
+    }
+}
+
+/// Full-screen interactive MapKit globe (expand from the inline card).
+struct FlightGlobeExpandSheet: View {
+    let routes: [FlightRoutePair]
+    let tickets: [FlightTicket]
+    let selectedTicket: FlightTicket?
+    let kpiLabel: String
+    let replayTitle: String
+    let canReplay: Bool
+    let onReplay: () -> Void
+    let onDismiss: () -> Void
+
+    @State private var cameraToken = 0
+    @State private var localSelectedId: String?
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            FlightGlobeMapView(
+                routes: routes,
+                tickets: tickets,
+                selectedTicketId: localSelectedId ?? selectedTicket?.id,
+                interactionMode: .interactive,
+                cameraToken: cameraToken,
+                replayProgress: nil
             )
-            guard points.count >= 2 else { continue }
+            .ignoresSafeArea()
 
-            var path = Path()
-            for (index, point) in points.enumerated() {
-                let projected = MapProjection.shared.project(lat: point.lat, lon: point.lon, bounds: bounds)
-                let cg = CGPoint(x: size.width * projected.x, y: size.height * projected.y)
-                if index == 0 {
-                    path.move(to: cg)
-                } else {
-                    path.addLine(to: cg)
+            VStack {
+                HStack {
+                    if canReplay {
+                        Button(action: onReplay) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(replayTitle)
+                                    .font(.system(size: 13, weight: .semibold))
+                            }
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color(hex: "#C9A227"), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Spacer()
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
                 }
-            }
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
 
-            let color = isSelected ? brightGold : brass.opacity(dimmed ? 0.22 : 0.85)
-            let width: CGFloat = isSelected ? 3.2 : 1.6
-            context.stroke(
-                path,
-                with: .color(color),
-                style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)
-            )
+                Spacer()
+
+                VStack(spacing: 10) {
+                    if let ticket = tickets.first(where: { $0.id == (localSelectedId ?? selectedTicket?.id) }) {
+                        Text("\(ticket.airlineName) · \(ticket.flightNumber) · \(ticket.originIata) → \(ticket.destinationIata)")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color.black.opacity(0.45), in: Capsule())
+                    }
+
+                    Text(kpiLabel)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Color.black.opacity(0.45), in: Capsule())
+                }
+                .padding(.bottom, 28)
+            }
         }
-    }
-
-    private func drawAirports(context: GraphicsContext, size: CGSize) {
-        var seen = Set<String>()
-        let selectedOrigin = selectedTicket?.originIata.uppercased()
-        let selectedDest = selectedTicket?.destinationIata.uppercased()
-
-        for route in routes {
-            let ends: [(String, Double, Double)] = [
-                (route.originIata, route.originLat, route.originLon),
-                (route.destinationIata, route.destLat, route.destLon),
-            ]
-            for end in ends {
-                let code = end.0.uppercased()
-                if !seen.insert(code).inserted { continue }
-                let projected = MapProjection.shared.project(lat: end.1, lon: end.2, bounds: bounds)
-                let center = CGPoint(x: size.width * projected.x, y: size.height * projected.y)
-                let highlighted = code == selectedOrigin || code == selectedDest
-                let radius: CGFloat = highlighted ? 4.5 : 3
-                let color = highlighted ? brightGold : brass.opacity(selectedTicket == nil ? 0.95 : 0.35)
-                context.fill(
-                    Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
-                    with: .color(color)
-                )
-
-                let label = Text(code)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(highlighted || selectedTicket == nil ? 0.9 : 0.35))
-                context.draw(label, at: CGPoint(x: center.x + 6, y: center.y - 8), anchor: .topLeading)
-            }
+        .onAppear {
+            localSelectedId = selectedTicket?.id
+            cameraToken += 1
         }
     }
 }
