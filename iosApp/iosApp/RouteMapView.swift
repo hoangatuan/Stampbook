@@ -140,7 +140,8 @@ struct FlightGlobeExpandSheet: View {
                 selectedTicketId: localSelectedId ?? selectedTicket?.id,
                 interactionMode: .interactive,
                 cameraToken: cameraToken,
-                replayProgress: nil
+                replayProgress: nil,
+                fadeInWhenReady: true
             )
             .ignoresSafeArea()
             .background(spaceBlack)

@@ -1,5 +1,4 @@
 import MapKit
-import QuartzCore
 import Shared
 import SwiftUI
 import UIKit
@@ -21,10 +20,12 @@ enum FlightGlobeCamera {
     static let brass = UIColor(red: 0.788, green: 0.635, blue: 0.153, alpha: 1) // #C9A227
     static let brightGold = UIColor(red: 0.961, green: 0.816, blue: 0.380, alpha: 1) // #F5D061
     static let planeGold = UIColor(red: 0.961, green: 0.824, blue: 0.420, alpha: 1) // #F5D26B
+    static let spaceBlack = UIColor(red: 0.020, green: 0.031, blue: 0.078, alpha: 1) // #050814
 
     /// Floor so realistic-elevation cameras stay above terrain / tile edges.
     static let minimumScenicDistance: CLLocationDistance = 5_800_000
     static let minimumReplayDistance: CLLocationDistance = 6_500_000
+    static let selectionFlyDuration: TimeInterval = 0.70
 
     static func cameraFraming(
         routes: [FlightRoutePair],
@@ -73,7 +74,6 @@ enum FlightGlobeCamera {
         let latSpan = max(maxLat - minLat, 8)
         let lonSpan = max(maxLon - minLon, 8)
         let spanDeg = max(latSpan, lonSpan) * distanceMultiplier
-        // Rough meters-per-degree at equator; keep high enough for Earth curvature.
         let distance = max(spanDeg * 140_000, minimumDistance)
 
         return MKMapCamera(
@@ -93,7 +93,6 @@ enum FlightGlobeCamera {
         )
     }
 
-    /// Scenic replay camera: frames the full leg + plane while staying globe-altitude.
     static func replayCamera(
         origin: CLLocationCoordinate2D,
         destination: CLLocationCoordinate2D,
@@ -127,7 +126,6 @@ enum FlightGlobeCamera {
         return MKGeodesicPolyline(coordinates: &coords, count: coords.count)
     }
 
-    /// Sample a geodesic between two airports as discrete coordinates.
     static func geodesicPoints(
         from: CLLocationCoordinate2D,
         to: CLLocationCoordinate2D,
@@ -173,178 +171,149 @@ enum FlightGlobeCamera {
     }
 }
 
-// MARK: - Overlay Model
+// MARK: - GPU Stock Polyline Overlays (no custom draw!)
 
-final class FlightArcOverlay: NSObject, MKOverlay {
-    let routeKey: String
-    let ticketId: String?
-    let geodesic: MKGeodesicPolyline
-    var isSelected: Bool
-    var isDimmed: Bool
+/// Geodesic styled for MapKit's native Metal `MKPolylineRenderer` path.
+final class StyledGeodesicPolyline: MKGeodesicPolyline {
+    enum Role {
+        case glow
+        case core
+    }
 
-    var coordinate: CLLocationCoordinate2D { geodesic.coordinate }
-    var boundingMapRect: MKMapRect { geodesic.boundingMapRect }
+    var routeKey: String = ""
+    var role: Role = .core
+    var isSelected: Bool = false
+    var isDimmed: Bool = false
 
-    init(
-        origin: CLLocationCoordinate2D,
-        destination: CLLocationCoordinate2D,
+    static func make(
+        from: CLLocationCoordinate2D,
+        to: CLLocationCoordinate2D,
         routeKey: String,
-        ticketId: String?,
+        role: Role,
         isSelected: Bool,
         isDimmed: Bool
-    ) {
-        self.routeKey = routeKey
-        self.ticketId = ticketId
-        self.geodesic = FlightGlobeCamera.makeGeodesic(from: origin, to: destination)
-        self.isSelected = isSelected
-        self.isDimmed = isDimmed
+    ) -> StyledGeodesicPolyline {
+        var coords = [from, to]
+        let line = StyledGeodesicPolyline(coordinates: &coords, count: coords.count)
+        line.routeKey = routeKey
+        line.role = role
+        line.isSelected = isSelected
+        line.isDimmed = isDimmed
+        return line
     }
 }
 
-final class GoldGlowArcRenderer: MKOverlayPathRenderer {
-    private let arc: FlightArcOverlay
-
-    init(arc: FlightArcOverlay) {
-        self.arc = arc
-        super.init(overlay: arc)
-        lineCap = .round
-        lineJoin = .round
+/// Progressive replay trail using stock `MKPolyline` + `MKPolylineRenderer`.
+final class StyledTrailPolyline: MKPolyline {
+    enum Role {
+        case glow
+        case core
     }
 
-    override func createPath() {
-        let polyline = arc.geodesic
-        let path = CGMutablePath()
-        let pointCount = polyline.pointCount
-        guard pointCount > 1 else {
-            self.path = path
-            return
-        }
-        var coords = [CLLocationCoordinate2D](repeating: kCLLocationCoordinate2DInvalid, count: pointCount)
-        polyline.getCoordinates(&coords, range: NSRange(location: 0, length: pointCount))
-        // Cap vertices so camera animations stay smooth while still reading as a continuous arc.
-        let maxVertices = 72
-        let step = max(1, (pointCount - 1 + maxVertices - 1) / maxVertices)
-        var index = 0
-        while index < pointCount {
-            let point = point(for: MKMapPoint(coords[index]))
-            if index == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
-            }
-            if index >= pointCount - 1 { break }
-            index = min(index + step, pointCount - 1)
-        }
-        self.path = path
-    }
+    var role: Role = .core
 
-    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
-        // Rely on MapKit's invalidatePath → createPath; avoid rebuilding every frame.
-        if path == nil { createPath() }
-        guard let path else { return }
-
-        let highlighted = arc.isSelected
-        let dimmed = arc.isDimmed
-        let glowWidth = (highlighted ? 14 : 8) / zoomScale
-        let coreWidth = (highlighted ? 3.2 : 1.9) / zoomScale
-        let glowAlpha: CGFloat = dimmed ? 0.10 : (highlighted ? 0.42 : 0.32)
-        let coreAlpha: CGFloat = dimmed ? 0.22 : 1.0
-        let core = highlighted ? FlightGlobeCamera.brightGold : FlightGlobeCamera.brass
-
-        context.saveGState()
-        context.setShouldAntialias(true)
-        context.setLineCap(.round)
-        context.setLineJoin(.round)
-
-        context.addPath(path)
-        context.setStrokeColor(FlightGlobeCamera.brass.withAlphaComponent(glowAlpha).cgColor)
-        context.setLineWidth(glowWidth)
-        context.strokePath()
-
-        context.addPath(path)
-        context.setStrokeColor(core.withAlphaComponent(coreAlpha).cgColor)
-        context.setLineWidth(coreWidth)
-        context.strokePath()
-        context.restoreGState()
+    static func make(coordinates: [CLLocationCoordinate2D], role: Role) -> StyledTrailPolyline {
+        var coords = coordinates
+        let line = StyledTrailPolyline(coordinates: &coords, count: coords.count)
+        line.role = role
+        return line
     }
 }
 
-/// Progressive trail used during yearly replay (illuminates as the plane flies).
-final class ReplayTrailOverlay: NSObject, MKOverlay {
-    /// Full-leg bounds so MapKit keeps the overlay alive while the visible prefix grows.
-    private let fullBounds: MKMapRect
-    private(set) var visibleCoordinates: [CLLocationCoordinate2D]
-
-    var coordinate: CLLocationCoordinate2D {
-        visibleCoordinates.first ?? CLLocationCoordinate2D(latitude: 0, longitude: 0)
-    }
-
-    var boundingMapRect: MKMapRect { fullBounds }
-
-    init(fullRoute: [CLLocationCoordinate2D], visible: [CLLocationCoordinate2D]) {
-        self.fullBounds = Self.mapRect(for: fullRoute)
-        self.visibleCoordinates = visible
-    }
-
-    func update(visible: [CLLocationCoordinate2D]) {
-        visibleCoordinates = visible
-    }
-
-    private static func mapRect(for coordinates: [CLLocationCoordinate2D]) -> MKMapRect {
-        guard let first = coordinates.first else { return .world }
-        var rect = MKMapRect(origin: MKMapPoint(first), size: MKMapSize(width: 1, height: 1))
-        for coord in coordinates.dropFirst() {
-            let point = MKMapPoint(coord)
-            rect = rect.union(MKMapRect(origin: point, size: MKMapSize(width: 1, height: 1)))
+enum PolylineStyle {
+    static func apply(to renderer: MKPolylineRenderer, geodesic: StyledGeodesicPolyline) {
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+        switch geodesic.role {
+        case .glow:
+            renderer.lineWidth = geodesic.isSelected ? 10 : 6
+            renderer.strokeColor = FlightGlobeCamera.brass.withAlphaComponent(
+                geodesic.isDimmed ? 0.08 : (geodesic.isSelected ? 0.36 : 0.28)
+            )
+        case .core:
+            renderer.lineWidth = geodesic.isSelected ? 3.2 : 2.0
+            let base = geodesic.isSelected ? FlightGlobeCamera.brightGold : FlightGlobeCamera.brass
+            renderer.strokeColor = base.withAlphaComponent(geodesic.isDimmed ? 0.20 : 1.0)
         }
-        return rect.insetBy(dx: -rect.size.width * 0.15, dy: -rect.size.height * 0.15)
+    }
+
+    static func apply(to renderer: MKPolylineRenderer, trail: StyledTrailPolyline) {
+        renderer.lineCap = .round
+        renderer.lineJoin = .round
+        switch trail.role {
+        case .glow:
+            renderer.lineWidth = 10
+            renderer.strokeColor = FlightGlobeCamera.brass.withAlphaComponent(0.40)
+        case .core:
+            renderer.lineWidth = 3.2
+            renderer.strokeColor = FlightGlobeCamera.brightGold
+        }
     }
 }
 
-final class ReplayTrailRenderer: MKOverlayPathRenderer {
-    override func createPath() {
-        guard let trail = overlay as? ReplayTrailOverlay else { return }
-        let path = CGMutablePath()
-        let coords = trail.visibleCoordinates
-        guard coords.count > 1 else {
-            self.path = path
-            return
+// MARK: - Airport / Airplane Art (pre-rasterized)
+
+enum AirportAnnotationArt {
+    private static var cache: [String: UIImage] = [:]
+
+    static func image(iata: String, highlighted: Bool) -> UIImage {
+        let key = "\(iata)-\(highlighted ? "h" : "n")"
+        if let cached = cache[key] { return cached }
+
+        let size = CGSize(width: 58, height: 20)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let dotRect = CGRect(x: 0, y: 5, width: 10, height: 10)
+            cg.setFillColor(FlightGlobeCamera.brightGold.cgColor)
+            cg.fillEllipse(in: dotRect)
+            cg.setStrokeColor(UIColor.white.withAlphaComponent(0.55).cgColor)
+            cg.setLineWidth(1)
+            cg.strokeEllipse(in: dotRect.insetBy(dx: 0.5, dy: 0.5))
+
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: 12, weight: .bold),
+                .foregroundColor: UIColor.white,
+            ]
+            let text = iata as NSString
+            text.draw(at: CGPoint(x: 14, y: 2), withAttributes: attrs)
         }
-        for (index, coord) in coords.enumerated() {
-            let point = point(for: MKMapPoint(coord))
-            if index == 0 {
-                path.move(to: point)
-            } else {
-                path.addLine(to: point)
+        cache[key] = image
+        return image
+    }
+}
+
+enum AirplaneAnnotationArt {
+    private static var cached: UIImage?
+
+    static func image() -> UIImage {
+        if let cached { return cached }
+        let size = CGSize(width: 44, height: 44)
+        let image = UIGraphicsImageRenderer(size: size).image { ctx in
+            let cg = ctx.cgContext
+            let circle = CGRect(x: 2, y: 2, width: 40, height: 40)
+            cg.setFillColor(UIColor.black.withAlphaComponent(0.40).cgColor)
+            cg.fillEllipse(in: circle)
+            cg.setStrokeColor(FlightGlobeCamera.planeGold.cgColor)
+            cg.setLineWidth(1.5)
+            cg.strokeEllipse(in: circle.insetBy(dx: 0.75, dy: 0.75))
+
+            let config = UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)
+            if let symbol = UIImage(systemName: "airplane", withConfiguration: config)?
+                .withTintColor(FlightGlobeCamera.planeGold, renderingMode: .alwaysOriginal) {
+                let symbolSize = symbol.size
+                let origin = CGPoint(
+                    x: (size.width - symbolSize.width) / 2,
+                    y: (size.height - symbolSize.height) / 2
+                )
+                symbol.draw(at: origin)
             }
         }
-        self.path = path
-    }
-
-    override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
-        guard let trail = overlay as? ReplayTrailOverlay, trail.visibleCoordinates.count > 1 else { return }
-        invalidatePath()
-        createPath()
-        guard let path else { return }
-        context.saveGState()
-        context.setShouldAntialias(true)
-        context.setLineCap(.round)
-        context.setLineJoin(.round)
-
-        context.addPath(path)
-        context.setStrokeColor(FlightGlobeCamera.brass.withAlphaComponent(0.45).cgColor)
-        context.setLineWidth(12 / zoomScale)
-        context.strokePath()
-
-        context.addPath(path)
-        context.setStrokeColor(FlightGlobeCamera.brightGold.cgColor)
-        context.setLineWidth(3.4 / zoomScale)
-        context.strokePath()
-        context.restoreGState()
+        cached = image
+        return image
     }
 }
 
-// MARK: - Airport Annotation
+// MARK: - Annotations
 
 final class AirportAnnotation: NSObject, MKAnnotation {
     let iata: String
@@ -360,51 +329,25 @@ final class AirportAnnotation: NSObject, MKAnnotation {
 }
 
 final class AirportAnnotationView: MKAnnotationView {
-    private let dot = UIView(frame: CGRect(x: 0, y: 5, width: 10, height: 10))
-    private let label = UILabel(frame: CGRect(x: 14, y: 0, width: 44, height: 20))
-
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         clusteringIdentifier = nil
         canShowCallout = false
-        // Stay visible at globe altitude — do not let MapKit cull colliding labels.
         displayPriority = .required
         collisionMode = .none
         zPriority = .max
         centerOffset = CGPoint(x: 18, y: -6)
-
-        bounds = CGRect(x: 0, y: 0, width: 58, height: 20)
-
-        dot.layer.cornerRadius = 5
-        dot.backgroundColor = FlightGlobeCamera.brightGold
-        dot.layer.borderWidth = 1
-        dot.layer.borderColor = UIColor.white.withAlphaComponent(0.55).cgColor
-        dot.layer.shadowColor = FlightGlobeCamera.brass.cgColor
-        dot.layer.shadowOpacity = 1
-        dot.layer.shadowRadius = 5
-        dot.layer.shadowOffset = .zero
-
-        label.font = .monospacedSystemFont(ofSize: 12, weight: .bold)
-        label.textColor = .white
-        label.layer.shadowColor = UIColor.black.cgColor
-        label.layer.shadowOpacity = 0.95
-        label.layer.shadowRadius = 2.5
-        label.layer.shadowOffset = CGSize(width: 0, height: 1)
-
-        addSubview(dot)
-        addSubview(label)
+        // Pre-rasterized image — no live shadows during pan/zoom.
+        layer.shouldRasterize = true
+        layer.rasterizationScale = UIScreen.main.scale
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func apply(_ annotation: AirportAnnotation) {
-        label.text = annotation.iata
-        let highlighted = annotation.isHighlighted
-        let scale: CGFloat = highlighted ? 1.12 : 1.0
-        dot.transform = CGAffineTransform(scaleX: scale, y: scale)
-        alpha = highlighted ? 1.0 : 0.95
-        label.alpha = highlighted ? 1.0 : 0.9
+        image = AirportAnnotationArt.image(iata: annotation.iata, highlighted: annotation.isHighlighted)
+        alpha = annotation.isHighlighted ? 1.0 : 0.92
         displayPriority = .required
         collisionMode = .none
     }
@@ -421,9 +364,6 @@ final class AirplaneAnnotation: NSObject, MKAnnotation {
 }
 
 final class AirplaneAnnotationView: MKAnnotationView {
-    private let badge = UIView()
-    private let planeView = UIImageView()
-
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
         canShowCallout = false
@@ -431,35 +371,17 @@ final class AirplaneAnnotationView: MKAnnotationView {
         collisionMode = .none
         zPriority = .max
         centerOffset = .zero
-        bounds = CGRect(x: 0, y: 0, width: 44, height: 44)
-
-        badge.frame = bounds
-        badge.backgroundColor = UIColor.black.withAlphaComponent(0.38)
-        badge.layer.cornerRadius = 22
-        badge.layer.borderWidth = 1.5
-        badge.layer.borderColor = FlightGlobeCamera.planeGold.cgColor
-        badge.layer.shadowColor = FlightGlobeCamera.brass.cgColor
-        badge.layer.shadowOpacity = 0.9
-        badge.layer.shadowRadius = 8
-        badge.layer.shadowOffset = .zero
-
-        let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .bold)
-        let symbol = UIImage(systemName: "airplane", withConfiguration: config)
-        planeView.image = symbol?.withRenderingMode(.alwaysTemplate)
-        planeView.tintColor = FlightGlobeCamera.planeGold
-        planeView.contentMode = .center
-        planeView.frame = bounds
-
-        addSubview(badge)
-        addSubview(planeView)
+        image = AirplaneAnnotationArt.image()
+        layer.shouldRasterize = true
+        layer.rasterizationScale = UIScreen.main.scale
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func apply(heading: CLLocationDirection) {
-        // SF Symbol airplane points up-right (~45°); rotate so nose follows route heading.
-        planeView.transform = CGAffineTransform(rotationAngle: CGFloat((heading - 45) * .pi / 180))
+        // SF Symbol airplane in the baked image points up-right (~45°).
+        transform = CGAffineTransform(rotationAngle: CGFloat((heading - 45) * .pi / 180))
     }
 }
 
@@ -473,6 +395,8 @@ struct FlightGlobeMapView: UIViewRepresentable {
     var cameraToken: Int
     /// When non-nil, show progressive trail + airplane for the active replay leg.
     var replayProgress: ReplayProgressSnapshot?
+    /// Fade map in after first satellite render (expanded sheet).
+    var fadeInWhenReady: Bool = false
 
     struct ReplayProgressSnapshot: Equatable {
         let ticketId: String
@@ -503,8 +427,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
         map.showsTraffic = false
         map.isPitchEnabled = true
         map.overrideUserInterfaceStyle = .dark
-        // Deep space so unloaded tiles never flash light grey.
-        map.backgroundColor = UIColor(red: 0.020, green: 0.031, blue: 0.078, alpha: 1) // #050814
+        map.backgroundColor = FlightGlobeCamera.spaceBlack
         map.cameraZoomRange = MKMapView.CameraZoomRange(
             minCenterCoordinateDistance: 900_000,
             maxCenterCoordinateDistance: 22_000_000
@@ -514,6 +437,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
         map.preferredConfiguration = config
 
         context.coordinator.mapView = map
+        context.coordinator.fadeInWhenReady = fadeInWhenReady
         context.coordinator.applyInteractionMode(interactionMode, on: map)
         context.coordinator.installRoutes(
             routes: routes,
@@ -530,18 +454,25 @@ struct FlightGlobeMapView: UIViewRepresentable {
         )
         context.coordinator.lastCameraToken = cameraToken
         context.coordinator.hasPresentedCamera = true
+
+        if fadeInWhenReady {
+            map.alpha = 0
+            context.coordinator.awaitingFirstRender = true
+            context.coordinator.scheduleRenderFallback(on: map)
+        }
+
         return map
     }
 
     func updateUIView(_ map: MKMapView, context: Context) {
         let coordinator = context.coordinator
+        coordinator.fadeInWhenReady = fadeInWhenReady
         coordinator.applyInteractionMode(interactionMode, on: map)
 
         let routesChanged = coordinator.routesSignature != Self.signature(for: routes)
         let selectionChanged = coordinator.selectedTicketId != selectedTicketId
 
         if routesChanged {
-            // Full rebuild only when the filtered route set changes.
             coordinator.installRoutes(
                 routes: routes,
                 tickets: tickets,
@@ -549,7 +480,6 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 on: map
             )
         } else if selectionChanged {
-            // Keep overlays/annotations alive — only refresh highlight + camera.
             coordinator.applySelectionHighlight(
                 selectedTicketId: selectedTicketId,
                 tickets: tickets,
@@ -559,7 +489,6 @@ struct FlightGlobeMapView: UIViewRepresentable {
 
         let cameraTokenChanged = cameraToken != coordinator.lastCameraToken
         if interactionMode != .replay, routesChanged || selectionChanged || cameraTokenChanged {
-            // First mount already framed in makeUIView; animate subsequent zooms only.
             let animated = coordinator.hasPresentedCamera && (selectionChanged || cameraTokenChanged)
             coordinator.frameCamera(
                 routes: routes,
@@ -585,10 +514,15 @@ struct FlightGlobeMapView: UIViewRepresentable {
         var selectedTicketId: String?
         var lastCameraToken: Int = -1
         var hasPresentedCamera = false
+        var fadeInWhenReady = false
+        var awaitingFirstRender = false
         private var airplaneAnnotation: AirplaneAnnotation?
-        private var trailOverlay: ReplayTrailOverlay?
+        private var trailGlow: StyledTrailPolyline?
+        private var trailCore: StyledTrailPolyline?
         private var trailTicketId: String?
+        private var lastTrailPointCount: Int = 0
         private var cachedGeodesics: [String: [CLLocationCoordinate2D]] = [:]
+        private var renderFallbackWorkItem: DispatchWorkItem?
 
         func applyInteractionMode(_ mode: FlightGlobeInteractionMode, on map: MKMapView) {
             let interactive = mode == .interactive
@@ -596,12 +530,33 @@ struct FlightGlobeMapView: UIViewRepresentable {
             map.isZoomEnabled = interactive
             map.isRotateEnabled = interactive
             map.isPitchEnabled = interactive
-            // Preview: parent ScrollView owns pans; overlay buttons handle taps.
-            // Replay: programmatic camera only.
             map.isUserInteractionEnabled = interactive
         }
 
-        /// Full install when the filtered route set changes.
+        func scheduleRenderFallback(on map: MKMapView) {
+            renderFallbackWorkItem?.cancel()
+            let work = DispatchWorkItem { [weak self, weak map] in
+                guard let self, let map, self.awaitingFirstRender else { return }
+                self.revealMap(map)
+            }
+            renderFallbackWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+        }
+
+        private func revealMap(_ map: MKMapView) {
+            guard awaitingFirstRender else { return }
+            awaitingFirstRender = false
+            renderFallbackWorkItem?.cancel()
+            renderFallbackWorkItem = nil
+            UIView.animate(
+                withDuration: 0.35,
+                delay: 0,
+                options: [.curveEaseOut, .allowUserInteraction]
+            ) {
+                map.alpha = 1
+            }
+        }
+
         func installRoutes(
             routes: [FlightRoutePair],
             tickets: [FlightTicket],
@@ -611,7 +566,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
             self.routesSignature = FlightGlobeMapView.signature(for: routes)
             self.selectedTicketId = selectedTicketId
 
-            map.removeOverlays(map.overlays.filter { !($0 is ReplayTrailOverlay) })
+            map.removeOverlays(map.overlays.filter { !($0 is StyledTrailPolyline) })
             map.removeAnnotations(map.annotations.filter { !($0 is AirplaneAnnotation) })
 
             let selected = tickets.first { $0.id == selectedTicketId }
@@ -623,19 +578,26 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 let isDimmed = selectedTicketId != nil && !isSelected
                 let origin = CLLocationCoordinate2D(latitude: route.originLat, longitude: route.originLon)
                 let dest = CLLocationCoordinate2D(latitude: route.destLat, longitude: route.destLon)
-                let matchingTicket = tickets.first {
-                    $0.originIata.uppercased() == route.originIata.uppercased()
-                        && $0.destinationIata.uppercased() == route.destinationIata.uppercased()
-                }
-                let overlay = FlightArcOverlay(
-                    origin: origin,
-                    destination: dest,
+
+                let glow = StyledGeodesicPolyline.make(
+                    from: origin,
+                    to: dest,
                     routeKey: key,
-                    ticketId: matchingTicket?.id,
+                    role: .glow,
                     isSelected: isSelected,
                     isDimmed: isDimmed
                 )
-                map.addOverlay(overlay, level: .aboveRoads)
+                let core = StyledGeodesicPolyline.make(
+                    from: origin,
+                    to: dest,
+                    routeKey: key,
+                    role: .core,
+                    isSelected: isSelected,
+                    isDimmed: isDimmed
+                )
+                // Glow under core — both use MapKit Metal polyline renderer.
+                map.addOverlay(glow, level: .aboveRoads)
+                map.addOverlay(core, level: .aboveRoads)
             }
 
             var seen = Set<String>()
@@ -652,17 +614,17 @@ struct FlightGlobeMapView: UIViewRepresentable {
                         selected: selected,
                         hasSelection: selectedTicketId != nil
                     )
-                    let annotation = AirportAnnotation(
-                        iata: code,
-                        coordinate: CLLocationCoordinate2D(latitude: end.1, longitude: end.2),
-                        isHighlighted: highlighted
+                    map.addAnnotation(
+                        AirportAnnotation(
+                            iata: code,
+                            coordinate: CLLocationCoordinate2D(latitude: end.1, longitude: end.2),
+                            isHighlighted: highlighted
+                        )
                     )
-                    map.addAnnotation(annotation)
                 }
             }
         }
 
-        /// In-place highlight update — no overlay/annotation teardown during camera zoom.
         func applySelectionHighlight(
             selectedTicketId: String?,
             tickets: [FlightTicket],
@@ -672,15 +634,14 @@ struct FlightGlobeMapView: UIViewRepresentable {
             let selected = tickets.first { $0.id == selectedTicketId }
             let selectedKey = Self.routeKey(for: selected)
 
-            for case let arc as FlightArcOverlay in map.overlays {
-                let isSelected = selectedKey == arc.routeKey
+            for case let line as StyledGeodesicPolyline in map.overlays {
+                let isSelected = selectedKey == line.routeKey
                 let isDimmed = selectedTicketId != nil && !isSelected
-                guard arc.isSelected != isSelected || arc.isDimmed != isDimmed else { continue }
-                arc.isSelected = isSelected
-                arc.isDimmed = isDimmed
-                if let renderer = map.renderer(for: arc) as? GoldGlowArcRenderer {
-                    // Geometry unchanged — redraw styles only (do not invalidatePath).
-                    renderer.setNeedsDisplay()
+                guard line.isSelected != isSelected || line.isDimmed != isDimmed else { continue }
+                line.isSelected = isSelected
+                line.isDimmed = isDimmed
+                if let renderer = map.renderer(for: line) as? MKPolylineRenderer {
+                    PolylineStyle.apply(to: renderer, geodesic: line)
                 }
             }
 
@@ -737,21 +698,21 @@ struct FlightGlobeMapView: UIViewRepresentable {
                     minimumDistance: FlightGlobeCamera.minimumScenicDistance
                 )
             } else {
-                // Milder pitch keeps horizon tiles happier while spinning.
                 camera = FlightGlobeCamera.cameraFraming(routes: routes, pitch: 48)
             }
 
-            // Drive MapKit camera directly — avoid nesting under SwiftUI withAnimation.
-            CATransaction.begin()
-            CATransaction.setDisableActions(!animated)
             if animated {
-                CATransaction.setAnimationDuration(0.55)
-                CATransaction.setAnimationTimingFunction(
-                    CAMediaTimingFunction(name: .easeInEaseOut)
-                )
+                // Ease-in-out glide (~0.7s) — native Metal camera interpolation.
+                UIView.animate(
+                    withDuration: FlightGlobeCamera.selectionFlyDuration,
+                    delay: 0,
+                    options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    map.camera = camera
+                }
+            } else {
+                map.camera = camera
             }
-            map.setCamera(camera, animated: animated)
-            CATransaction.commit()
         }
 
         func updateReplay(_ snapshot: FlightGlobeMapView.ReplayProgressSnapshot?, on map: MKMapView) {
@@ -760,10 +721,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
                     map.removeAnnotation(airplaneAnnotation)
                     self.airplaneAnnotation = nil
                 }
-                if let trailOverlay {
-                    map.removeOverlay(trailOverlay)
-                    self.trailOverlay = nil
-                }
+                clearTrail(on: map)
                 trailTicketId = nil
                 return
             }
@@ -784,21 +742,13 @@ struct FlightGlobeMapView: UIViewRepresentable {
 
             let illuminatedCount = max(2, Int(round(snapshot.progress * Double(max(points.count - 1, 1)))) + 1)
             let illuminated = Array(points.prefix(illuminatedCount))
-
-            if trailTicketId != key {
-                if let trailOverlay {
-                    map.removeOverlay(trailOverlay)
-                }
-                let trail = ReplayTrailOverlay(fullRoute: points, visible: illuminated)
-                trailOverlay = trail
-                trailTicketId = key
-                map.addOverlay(trail, level: .aboveLabels)
-            } else if let trailOverlay {
-                trailOverlay.update(visible: illuminated)
-                if let renderer = map.renderer(for: trailOverlay) as? ReplayTrailRenderer {
-                    renderer.invalidatePath()
-                    renderer.setNeedsDisplay()
-                }
+            // Throttle trail overlay swaps — stock renderer is cheap, remove/add is not free.
+            let shouldReplaceTrail = trailTicketId != key
+                || illuminated.count - lastTrailPointCount >= 2
+                || illuminated.count == points.count
+            if shouldReplaceTrail {
+                replaceTrail(with: illuminated, ticketId: key, on: map)
+                lastTrailPointCount = illuminated.count
             }
 
             let pose = FlightGlobeCamera.interpolate(along: points, progress: snapshot.progress)
@@ -822,16 +772,48 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 plane: pose.coordinate,
                 heading: pose.heading
             )
-            // Smooth follow without diving into terrain.
-            map.setCamera(look, animated: false)
+            map.camera = look
         }
 
-        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let arc = overlay as? FlightArcOverlay {
-                return GoldGlowArcRenderer(arc: arc)
+        private func clearTrail(on map: MKMapView) {
+            if let trailGlow {
+                map.removeOverlay(trailGlow)
+                self.trailGlow = nil
             }
-            if overlay is ReplayTrailOverlay {
-                return ReplayTrailRenderer(overlay: overlay)
+            if let trailCore {
+                map.removeOverlay(trailCore)
+                self.trailCore = nil
+            }
+        }
+
+        private func replaceTrail(
+            with coordinates: [CLLocationCoordinate2D],
+            ticketId: String,
+            on map: MKMapView
+        ) {
+            clearTrail(on: map)
+            trailTicketId = ticketId
+            guard coordinates.count > 1 else { return }
+            let glow = StyledTrailPolyline.make(coordinates: coordinates, role: .glow)
+            let core = StyledTrailPolyline.make(coordinates: coordinates, role: .core)
+            trailGlow = glow
+            trailCore = core
+            map.addOverlay(glow, level: .aboveLabels)
+            map.addOverlay(core, level: .aboveLabels)
+        }
+
+        // MARK: MKMapViewDelegate
+
+        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
+            if let geodesic = overlay as? StyledGeodesicPolyline {
+                let renderer = MKPolylineRenderer(polyline: geodesic)
+                PolylineStyle.apply(to: renderer, geodesic: geodesic)
+                return renderer
+            }
+            if let trail = overlay as? StyledTrailPolyline {
+                let renderer = MKPolylineRenderer(polyline: trail)
+                PolylineStyle.apply(to: renderer, trail: trail)
+                return renderer
             }
             return MKOverlayRenderer(overlay: overlay)
         }
@@ -858,6 +840,14 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 return view
             }
             return nil
+        }
+
+        func mapViewDidFinishRenderingMap(_ mapView: MKMapView, fullyRendered: Bool) {
+            guard fadeInWhenReady, awaitingFirstRender else { return }
+            // Prefer a fully rendered frame; still reveal on first callback after fallback window starts.
+            if fullyRendered || mapView.alpha < 1 {
+                revealMap(mapView)
+            }
         }
     }
 }

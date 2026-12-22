@@ -65,7 +65,8 @@ struct FlightReplayView: View {
                 selectedTicketId: currentTicket?.id,
                 interactionMode: .replay,
                 cameraToken: cameraToken,
-                replayProgress: replaySnapshot
+                replayProgress: replaySnapshot,
+                fadeInWhenReady: true
             )
             .ignoresSafeArea()
             .background(spaceBlack)
