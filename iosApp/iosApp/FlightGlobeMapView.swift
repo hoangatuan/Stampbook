@@ -171,73 +171,44 @@ enum FlightGlobeCamera {
     }
 }
 
-// MARK: - GPU Stock Polyline Overlays (no custom draw!)
+// MARK: - GPU Stock Polyline Metadata
+// Never subclass MKGeodesicPolyline / MKPolyline (ObjC class clusters) with Swift stored
+// properties — that crashes. Keep plain MapKit overlays + side metadata instead.
 
-/// Geodesic styled for MapKit's native Metal `MKPolylineRenderer` path.
-final class StyledGeodesicPolyline: MKGeodesicPolyline {
-    enum Role {
-        case glow
-        case core
-    }
-
-    var routeKey: String = ""
-    var role: Role = .core
-    var isSelected: Bool = false
-    var isDimmed: Bool = false
-
-    static func make(
-        from: CLLocationCoordinate2D,
-        to: CLLocationCoordinate2D,
-        routeKey: String,
-        role: Role,
-        isSelected: Bool,
-        isDimmed: Bool
-    ) -> StyledGeodesicPolyline {
-        var coords = [from, to]
-        let line = StyledGeodesicPolyline(coordinates: &coords, count: coords.count)
-        line.routeKey = routeKey
-        line.role = role
-        line.isSelected = isSelected
-        line.isDimmed = isDimmed
-        return line
-    }
+enum PolylineRole {
+    case glow
+    case core
 }
 
-/// Progressive replay trail using stock `MKPolyline` + `MKPolylineRenderer`.
-final class StyledTrailPolyline: MKPolyline {
-    enum Role {
-        case glow
-        case core
-    }
+struct RoutePolylineStyle {
+    let routeKey: String
+    let role: PolylineRole
+    var isSelected: Bool
+    var isDimmed: Bool
+}
 
-    var role: Role = .core
-
-    static func make(coordinates: [CLLocationCoordinate2D], role: Role) -> StyledTrailPolyline {
-        var coords = coordinates
-        let line = StyledTrailPolyline(coordinates: &coords, count: coords.count)
-        line.role = role
-        return line
-    }
+struct TrailPolylineStyle {
+    let role: PolylineRole
 }
 
 enum PolylineStyle {
-    static func apply(to renderer: MKPolylineRenderer, geodesic: StyledGeodesicPolyline) {
+    static func apply(to renderer: MKPolylineRenderer, style: RoutePolylineStyle) {
         renderer.lineCap = .round
         renderer.lineJoin = .round
-        switch geodesic.role {
+        switch style.role {
         case .glow:
-            renderer.lineWidth = geodesic.isSelected ? 10 : 6
+            renderer.lineWidth = style.isSelected ? 10 : 6
             renderer.strokeColor = FlightGlobeCamera.brass.withAlphaComponent(
-                geodesic.isDimmed ? 0.08 : (geodesic.isSelected ? 0.36 : 0.28)
+                style.isDimmed ? 0.08 : (style.isSelected ? 0.36 : 0.28)
             )
         case .core:
-            renderer.lineWidth = geodesic.isSelected ? 3.2 : 2.0
-            let base = geodesic.isSelected ? FlightGlobeCamera.brightGold : FlightGlobeCamera.brass
-            renderer.strokeColor = base.withAlphaComponent(geodesic.isDimmed ? 0.20 : 1.0)
+            renderer.lineWidth = style.isSelected ? 3.2 : 2.0
+            let base = style.isSelected ? FlightGlobeCamera.brightGold : FlightGlobeCamera.brass
+            renderer.strokeColor = base.withAlphaComponent(style.isDimmed ? 0.20 : 1.0)
         }
     }
 
-    static func apply(to renderer: MKPolylineRenderer, trail: StyledTrailPolyline) {
+    static func apply(to renderer: MKPolylineRenderer, trail: TrailPolylineStyle) {
         renderer.lineCap = .round
         renderer.lineJoin = .round
         switch trail.role {
@@ -248,6 +219,16 @@ enum PolylineStyle {
             renderer.lineWidth = 3.2
             renderer.strokeColor = FlightGlobeCamera.brightGold
         }
+    }
+
+    static func makeGeodesic(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> MKGeodesicPolyline {
+        var coords = [from, to]
+        return MKGeodesicPolyline(coordinates: &coords, count: coords.count)
+    }
+
+    static func makePolyline(coordinates: [CLLocationCoordinate2D]) -> MKPolyline {
+        var coords = coordinates
+        return MKPolyline(coordinates: &coords, count: coords.count)
     }
 }
 
@@ -517,12 +498,15 @@ struct FlightGlobeMapView: UIViewRepresentable {
         var fadeInWhenReady = false
         var awaitingFirstRender = false
         private var airplaneAnnotation: AirplaneAnnotation?
-        private var trailGlow: StyledTrailPolyline?
-        private var trailCore: StyledTrailPolyline?
+        private var trailGlow: MKPolyline?
+        private var trailCore: MKPolyline?
         private var trailTicketId: String?
         private var lastTrailPointCount: Int = 0
         private var cachedGeodesics: [String: [CLLocationCoordinate2D]] = [:]
         private var renderFallbackWorkItem: DispatchWorkItem?
+        /// Style metadata for plain MapKit polylines (never store on MKPolyline subclasses).
+        private var routeStyles: [ObjectIdentifier: RoutePolylineStyle] = [:]
+        private var trailStyles: [ObjectIdentifier: TrailPolylineStyle] = [:]
 
         func applyInteractionMode(_ mode: FlightGlobeInteractionMode, on map: MKMapView) {
             let interactive = mode == .interactive
@@ -566,7 +550,20 @@ struct FlightGlobeMapView: UIViewRepresentable {
             self.routesSignature = FlightGlobeMapView.signature(for: routes)
             self.selectedTicketId = selectedTicketId
 
-            map.removeOverlays(map.overlays.filter { !($0 is StyledTrailPolyline) })
+            // Remove route overlays only; keep replay trail overlays if present.
+            let trailIds = Set(
+                [trailGlow, trailCore].compactMap { $0 }.map { ObjectIdentifier($0 as AnyObject) }
+            )
+            let routeOverlays = map.overlays.filter { overlay in
+                !trailIds.contains(ObjectIdentifier(overlay as AnyObject))
+            }
+            if !routeOverlays.isEmpty {
+                map.removeOverlays(routeOverlays)
+            }
+            for overlay in routeOverlays {
+                routeStyles.removeValue(forKey: ObjectIdentifier(overlay as AnyObject))
+            }
+
             map.removeAnnotations(map.annotations.filter { !($0 is AirplaneAnnotation) })
 
             let selected = tickets.first { $0.id == selectedTicketId }
@@ -579,17 +576,15 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 let origin = CLLocationCoordinate2D(latitude: route.originLat, longitude: route.originLon)
                 let dest = CLLocationCoordinate2D(latitude: route.destLat, longitude: route.destLon)
 
-                let glow = StyledGeodesicPolyline.make(
-                    from: origin,
-                    to: dest,
+                let glow = PolylineStyle.makeGeodesic(from: origin, to: dest)
+                let core = PolylineStyle.makeGeodesic(from: origin, to: dest)
+                routeStyles[ObjectIdentifier(glow)] = RoutePolylineStyle(
                     routeKey: key,
                     role: .glow,
                     isSelected: isSelected,
                     isDimmed: isDimmed
                 )
-                let core = StyledGeodesicPolyline.make(
-                    from: origin,
-                    to: dest,
+                routeStyles[ObjectIdentifier(core)] = RoutePolylineStyle(
                     routeKey: key,
                     role: .core,
                     isSelected: isSelected,
@@ -634,14 +629,17 @@ struct FlightGlobeMapView: UIViewRepresentable {
             let selected = tickets.first { $0.id == selectedTicketId }
             let selectedKey = Self.routeKey(for: selected)
 
-            for case let line as StyledGeodesicPolyline in map.overlays {
-                let isSelected = selectedKey == line.routeKey
+            for overlay in map.overlays {
+                let id = ObjectIdentifier(overlay as AnyObject)
+                guard var style = routeStyles[id] else { continue }
+                let isSelected = selectedKey == style.routeKey
                 let isDimmed = selectedTicketId != nil && !isSelected
-                guard line.isSelected != isSelected || line.isDimmed != isDimmed else { continue }
-                line.isSelected = isSelected
-                line.isDimmed = isDimmed
-                if let renderer = map.renderer(for: line) as? MKPolylineRenderer {
-                    PolylineStyle.apply(to: renderer, geodesic: line)
+                guard style.isSelected != isSelected || style.isDimmed != isDimmed else { continue }
+                style.isSelected = isSelected
+                style.isDimmed = isDimmed
+                routeStyles[id] = style
+                if let renderer = map.renderer(for: overlay) as? MKPolylineRenderer {
+                    PolylineStyle.apply(to: renderer, style: style)
                 }
             }
 
@@ -777,10 +775,12 @@ struct FlightGlobeMapView: UIViewRepresentable {
 
         private func clearTrail(on map: MKMapView) {
             if let trailGlow {
+                trailStyles.removeValue(forKey: ObjectIdentifier(trailGlow))
                 map.removeOverlay(trailGlow)
                 self.trailGlow = nil
             }
             if let trailCore {
+                trailStyles.removeValue(forKey: ObjectIdentifier(trailCore))
                 map.removeOverlay(trailCore)
                 self.trailCore = nil
             }
@@ -794,8 +794,10 @@ struct FlightGlobeMapView: UIViewRepresentable {
             clearTrail(on: map)
             trailTicketId = ticketId
             guard coordinates.count > 1 else { return }
-            let glow = StyledTrailPolyline.make(coordinates: coordinates, role: .glow)
-            let core = StyledTrailPolyline.make(coordinates: coordinates, role: .core)
+            let glow = PolylineStyle.makePolyline(coordinates: coordinates)
+            let core = PolylineStyle.makePolyline(coordinates: coordinates)
+            trailStyles[ObjectIdentifier(glow)] = TrailPolylineStyle(role: .glow)
+            trailStyles[ObjectIdentifier(core)] = TrailPolylineStyle(role: .core)
             trailGlow = glow
             trailCore = core
             map.addOverlay(glow, level: .aboveLabels)
@@ -805,13 +807,14 @@ struct FlightGlobeMapView: UIViewRepresentable {
         // MARK: MKMapViewDelegate
 
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            if let geodesic = overlay as? StyledGeodesicPolyline {
-                let renderer = MKPolylineRenderer(polyline: geodesic)
-                PolylineStyle.apply(to: renderer, geodesic: geodesic)
+            let id = ObjectIdentifier(overlay as AnyObject)
+            if let style = routeStyles[id], let polyline = overlay as? MKPolyline {
+                let renderer = MKPolylineRenderer(polyline: polyline)
+                PolylineStyle.apply(to: renderer, style: style)
                 return renderer
             }
-            if let trail = overlay as? StyledTrailPolyline {
-                let renderer = MKPolylineRenderer(polyline: trail)
+            if let trail = trailStyles[id], let polyline = overlay as? MKPolyline {
+                let renderer = MKPolylineRenderer(polyline: polyline)
                 PolylineStyle.apply(to: renderer, trail: trail)
                 return renderer
             }
