@@ -63,10 +63,11 @@ private struct WalletPassCard: View {
         )
         .shadow(color: .black.opacity(expanded ? 0.16 : 0.08), radius: expanded ? 10 : 4, y: expanded ? 4 : 2)
         .offset(y: expanded ? -4 : 0)
+        .animation(.spring(response: 0.35, dampingFraction: 0.86), value: expanded)
         .onTapGesture {
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
-                onTap()
-            }
+            // Selection updates in the parent (optionally with disabled transactions)
+            // so MapKit camera work isn't nested under this spring.
+            onTap()
         }
     }
 
@@ -77,13 +78,8 @@ private struct WalletPassCard: View {
                 .foregroundStyle(textOnHeader)
                 .lineLimit(1)
             Spacer()
-            Text(ticket.flightNumber)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .foregroundStyle(textOnHeader.opacity(0.92))
-            Text("·")
-                .foregroundStyle(textOnHeader.opacity(0.55))
-            Text(ticket.flightDateIso)
-                .font(.system(size: 12, weight: .medium))
+            Text(FlightDisplayText.joined(ticket.flightNumber, ticket.flightDateIso))
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
                 .foregroundStyle(textOnHeader.opacity(0.92))
         }
         .padding(.horizontal, 14)
