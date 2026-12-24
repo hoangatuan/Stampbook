@@ -100,7 +100,7 @@ final class ReplayVideoExporter: @unchecked Sendable {
     private func render(
         input: Input,
         ordered: [FlightTicket],
-        progress: @escaping @Sendable (Double) -> Void
+        progress: @escaping (Double) -> Void
     ) throws -> URL {
         throwIfCancelled()
         progress(0.02)
