@@ -17,6 +17,7 @@ import com.stampbook.shared.geo.GeoBounds
 import com.stampbook.shared.geo.LatLon
 import com.stampbook.shared.geo.MapProjection
 import com.stampbook.shared.geo.ProjectedPoint
+import com.stampbook.shared.geo.TicketStampStatus
 import com.stampbook.shared.geo.TicketTravelInfo
 import com.stampbook.shared.geo.TicketYearStats
 import com.stampbook.shared.geo.TravelStats
@@ -61,6 +62,8 @@ class StampbookSdk(
     fun allAirports(): List<Airport> = AirportDirectory.allAirports()
     fun allAirlines(): List<Airline> = AirportDirectory.allAirlines()
     fun searchAirports(query: String): List<Airport> = AirportDirectory.searchAirports(query)
+    fun isDomesticFlight(originIata: String, destinationIata: String): Boolean =
+        AirportDirectory.isDomesticFlight(originIata, destinationIata)
 
     // === Nationality & Passport Cover Theming ===
 
@@ -124,7 +127,13 @@ class StampbookSdk(
     fun stampedPageForTicket(ticketId: String, stamps: List<PassportStamp>): Int? =
         TravelStats.stampedPageForTicket(ticketId, stamps)
 
+    fun ticketStampStatus(ticket: FlightTicket, stamps: List<PassportStamp>): TicketStampStatus =
+        TravelStats.ticketStampStatus(ticket, stamps)
+
     fun stampedBadgeLabel(page: Int?): String = TravelStats.stampedBadgeLabel(page)
+
+    fun ticketBadgeLabel(ticket: FlightTicket, stamps: List<PassportStamp>): String =
+        TravelStats.ticketBadgeLabel(ticket, stamps)
 
     fun formatKm(km: Int): String = TravelStats.formatKm(km)
 
@@ -261,6 +270,29 @@ class StampbookSdk(
     /** Get the stamp created for a ticket (for stamp placement mode). */
     suspend fun getStampForTicket(ticketId: String): PassportStamp? =
         repository.getStampForTicket(ticketId)
+
+    /**
+     * Mint an arrival stamp for a pending international ticket (no stamp yet).
+     * Returns null for domestic tickets or when a stamp already exists.
+     */
+    suspend fun mintStampForTicket(ticketId: String): PassportStamp? {
+        val ticket = repository.getTicket(ticketId) ?: return null
+        if (AirportDirectory.isDomesticFlight(ticket.originIata, ticket.destinationIata)) {
+            return null
+        }
+        repository.getStampForTicket(ticketId)?.let { return it }
+        val stamp = StampMintService().mintArrivalStamp(ticket, repository.listStamps())
+        repository.insertStamp(stamp)
+        return stamp
+    }
+
+    /**
+     * Cancel an unconfirmed new stamp placement by removing the stamp.
+     * Re-stamp cancel should not call this — the existing stamp must stay.
+     */
+    suspend fun deleteUnconfirmedStamp(stampId: String) {
+        repository.deleteStamp(stampId)
+    }
 
     companion object {
         fun create(driver: SqlDriver): StampbookSdk {

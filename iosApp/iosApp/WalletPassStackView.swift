@@ -6,11 +6,14 @@ struct WalletPassStackView: View {
     let tickets: [FlightTicket]
     let selectedTicketId: String?
     let stampBadge: (FlightTicket) -> String
+    let stampStatus: (FlightTicket) -> TicketStampStatus
     let distanceLabel: (FlightTicket) -> String
     let livery: (FlightTicket) -> AirlineLiveryPalette
     let originCity: (FlightTicket) -> String
     let destinationCity: (FlightTicket) -> String
     let onSelect: (FlightTicket) -> Void
+    let onTapToStamp: (FlightTicket) -> Void
+    let onRestamp: (FlightTicket) -> Void
 
     var body: some View {
         LazyVStack(spacing: 12) {
@@ -20,11 +23,14 @@ struct WalletPassStackView: View {
                     ticket: ticket,
                     expanded: expanded,
                     badge: stampBadge(ticket),
+                    status: stampStatus(ticket),
                     distanceLabel: distanceLabel(ticket),
                     livery: livery(ticket),
                     originCity: originCity(ticket),
                     destinationCity: destinationCity(ticket),
-                    onTap: { onSelect(ticket) }
+                    onTap: { onSelect(ticket) },
+                    onTapToStamp: { onTapToStamp(ticket) },
+                    onRestamp: { onRestamp(ticket) }
                 )
                 .zIndex(expanded ? 10 : 0)
             }
@@ -36,15 +42,33 @@ private struct WalletPassCard: View {
     let ticket: FlightTicket
     let expanded: Bool
     let badge: String
+    let status: TicketStampStatus
     let distanceLabel: String
     let livery: AirlineLiveryPalette
     let originCity: String
     let destinationCity: String
     let onTap: () -> Void
+    let onTapToStamp: () -> Void
+    let onRestamp: () -> Void
 
     private var primary: Color { Color(hex: livery.primaryHex) }
     private var textOnHeader: Color { Color(hex: livery.textHex) }
-    private var stamped: Bool { !badge.lowercased().contains("not stamped") }
+
+    private var badgeForeground: Color {
+        switch status {
+        case .stamped: return Color(hex: "#3D6B4F")
+        case .pending: return Color(hex: "#8B6914")
+        case .domestic: return Color(hex: "#6B7280")
+        }
+    }
+
+    private var badgeBackground: Color {
+        switch status {
+        case .stamped: return Color(hex: "#E7F2E8")
+        case .pending: return Color(hex: "#F5E6C8")
+        case .domestic: return Color(hex: "#ECE8E0")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,8 +89,6 @@ private struct WalletPassCard: View {
         .offset(y: expanded ? -4 : 0)
         .animation(.spring(response: 0.35, dampingFraction: 0.86), value: expanded)
         .onTapGesture {
-            // Selection updates in the parent (optionally with disabled transactions)
-            // so MapKit camera work isn't nested under this spring.
             onTap()
         }
     }
@@ -107,18 +129,35 @@ private struct WalletPassCard: View {
                 .font(.system(size: 18, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color(hex: "#1F2A44"))
             Spacer()
-            Text(badge)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(stamped ? Color(hex: "#3D6B4F") : Color(hex: "#8A8274"))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(
-                    (stamped ? Color(hex: "#E7F2E8") : Color(hex: "#F0EBE0"))
-                        .clipShape(Capsule())
-                )
+            statusBadge
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private var statusBadge: some View {
+        switch status {
+        case .pending:
+            Button {
+                onTapToStamp()
+            } label: {
+                Text(badge)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color(hex: "#5C4A12"))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Color(hex: "#E4C56A").clipShape(Capsule()))
+            }
+            .buttonStyle(.plain)
+        case .stamped, .domestic:
+            Text(badge)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(badgeForeground)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(badgeBackground.clipShape(Capsule()))
+        }
     }
 
     private var expandedBody: some View {
@@ -152,12 +191,49 @@ private struct WalletPassCard: View {
                     Spacer()
                     Text(badge)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(stamped ? Color(hex: "#3D6B4F") : Color(hex: "#8A8274"))
+                        .foregroundStyle(badgeForeground)
                 }
+
+                stampActions
 
                 barcodeStrip
             }
             .padding(14)
+        }
+    }
+
+    @ViewBuilder
+    private var stampActions: some View {
+        switch status {
+        case .pending:
+            Button {
+                onTapToStamp()
+            } label: {
+                Text("Tap to Stamp")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(hex: "#5C4A12"))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(Color(hex: "#E4C56A"), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+        case .stamped:
+            Button {
+                onRestamp()
+            } label: {
+                Text("Re-stamp")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color(hex: "#162646"))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(Color(hex: "#C9A227"), lineWidth: 1.5)
+                    )
+            }
+            .buttonStyle(.plain)
+        case .domestic:
+            EmptyView()
         }
     }
 

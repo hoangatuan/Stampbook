@@ -4,6 +4,16 @@ import com.stampbook.shared.directory.AirportDirectory
 import com.stampbook.shared.model.FlightTicket
 import com.stampbook.shared.model.PassportStamp
 
+/** Ticket stamp UI state for badges and actions. */
+enum class TicketStampStatus {
+    /** Same-country flight — never stamped. */
+    DOMESTIC,
+    /** International flight waiting for the traveler to place a stamp. */
+    PENDING,
+    /** International flight with a passport stamp. */
+    STAMPED,
+}
+
 /** Unique visited country for the Passport flag ribbon. */
 data class VisitedCountrySummary(
     val countryCode: String,
@@ -64,12 +74,34 @@ object TravelStats {
     fun stampedPageForTicket(ticketId: String, stamps: List<PassportStamp>): Int? =
         stamps.firstOrNull { it.ticketId == ticketId }?.pageNumber
 
+    fun ticketStampStatus(ticket: FlightTicket, stamps: List<PassportStamp>): TicketStampStatus {
+        if (AirportDirectory.isDomesticFlight(ticket.originIata, ticket.destinationIata)) {
+            return TicketStampStatus.DOMESTIC
+        }
+        return if (stampedPageForTicket(ticket.id, stamps) != null) {
+            TicketStampStatus.STAMPED
+        } else {
+            TicketStampStatus.PENDING
+        }
+    }
+
     fun stampedBadgeLabel(page: Int?): String =
         if (page == null) {
-            "Not stamped"
+            "Pending"
         } else {
             "Page ${page.toString().padStart(2, '0')} · Stamped"
         }
+
+    fun ticketBadgeLabel(ticket: FlightTicket, stamps: List<PassportStamp>): String {
+        return when (val status = ticketStampStatus(ticket, stamps)) {
+            TicketStampStatus.DOMESTIC -> "Domestic"
+            TicketStampStatus.PENDING -> "Tap to Stamp"
+            TicketStampStatus.STAMPED -> {
+                val page = stampedPageForTicket(ticket.id, stamps)
+                stampedBadgeLabel(page)
+            }
+        }
+    }
 
     fun ticketTravelInfo(ticket: FlightTicket, stamps: List<PassportStamp>): TicketTravelInfo =
         TicketTravelInfo(

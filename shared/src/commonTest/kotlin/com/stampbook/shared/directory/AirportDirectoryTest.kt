@@ -8,9 +8,27 @@ import kotlin.test.assertTrue
 
 class AirportDirectoryTest {
     private val required = listOf(
-        "SIN", "NRT", "HND", "KIX", "ICN", "ZRH", "CDG", "LHR", "SYD", "MEL",
-        "DPS", "BKK", "HKG", "TPE", "SFO", "JFK", "LAX", "DXB", "DOH", "FRA", "AMS",
+        "SIN", "SGN", "HAN", "DAD", "NRT", "HND", "KIX", "ICN", "GMP",
+        "CDG", "LHR", "JFK", "LAX", "SYD", "DXB", "ZRH", "BKK", "HKG", "TPE",
+        "SFO", "DOH", "FRA", "AMS", "PVG", "PEK",
     )
+
+    @Test
+    fun worldwideCatalogExceedsOneThousandAirports() {
+        val all = AirportDirectory.allAirports()
+        assertTrue(all.size > 1_000, "expected >1000 airports, got ${all.size}")
+        assertTrue(all.size < 10_000, "catalog unexpectedly huge: ${all.size}")
+        all.forEach { airport ->
+            assertEquals(3, airport.iata.length)
+            assertTrue(airport.iata.all { it in 'A'..'Z' })
+            assertTrue(airport.name.isNotBlank())
+            assertTrue(airport.city.isNotBlank())
+            assertEquals(2, airport.countryCode.length)
+            assertTrue(airport.countryName.isNotBlank())
+            assertTrue(airport.latitude in -90.0..90.0)
+            assertTrue(airport.longitude in -180.0..180.0)
+        }
+    }
 
     @Test
     fun containsRequiredMajorAirports() {
@@ -21,14 +39,24 @@ class AirportDirectoryTest {
             assertTrue(airport.city.isNotBlank())
             assertTrue(airport.countryCode.length == 2)
         }
-        assertTrue(AirportDirectory.allAirports().size in 40..60)
     }
 
     @Test
-    fun lookupIsCaseInsensitiveAndSearchFindsCities() {
+    fun lookupIsCaseInsensitiveAndSearchRanksExactIataFirst() {
         assertEquals("Tokyo", AirportDirectory.airport("nrt")?.city)
-        assertTrue(AirportDirectory.searchAirports("zurich").any { it.iata == "ZRH" })
         assertNull(AirportDirectory.airport("ZZZ"))
+
+        val sin = AirportDirectory.searchAirports("SIN")
+        assertTrue(sin.isNotEmpty())
+        assertEquals("SIN", sin.first().iata)
+        assertTrue(sin.size <= 40)
+
+        val zurich = AirportDirectory.searchAirports("zurich")
+        assertTrue(zurich.any { it.iata == "ZRH" })
+
+        val singapore = AirportDirectory.search("Singapore")
+        assertTrue(singapore.any { it.iata == "SIN" })
+        assertTrue(singapore.size <= 40)
     }
 
     @Test
@@ -41,5 +69,18 @@ class AirportDirectoryTest {
         val unknown = AirportDirectory.airlineOrFallback("ZZ")
         assertEquals("ZZ", unknown.iata)
         assertEquals(AirportDirectory.FALLBACK_AIRLINE_ACCENT, unknown.accentHex)
+    }
+
+    @Test
+    fun hongKongAndTaiwanRemainDistinctFromChina() {
+        assertEquals("HK", AirportDirectory.airport("HKG")?.countryCode)
+        assertEquals("TW", AirportDirectory.airport("TPE")?.countryCode)
+        assertEquals("CN", AirportDirectory.airport("PVG")?.countryCode)
+        assertFalseDomestic("PVG", "HKG")
+        assertTrue(AirportDirectory.isDomesticFlight("PVG", "PEK"))
+    }
+
+    private fun assertFalseDomestic(origin: String, dest: String) {
+        assertTrue(!AirportDirectory.isDomesticFlight(origin, dest))
     }
 }

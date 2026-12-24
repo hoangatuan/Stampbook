@@ -28,7 +28,8 @@ sealed class ImportOutcome {
 
 /**
  * Turns a raw barcode or a typed flight into a saved ticket plus an arrival stamp.
- * A multi-leg barcode creates one ticket and one stamp per leg.
+ * Domestic same-country flights save the ticket but do not mint a stamp.
+ * A multi-leg barcode creates one ticket (and stamp when international) per leg.
  * Scanning the same flight again returns the existing pair instead of duplicating it.
  */
 class ImportBoardingPassUseCase(
@@ -88,10 +89,8 @@ class ImportBoardingPassUseCase(
                 createdAtEpochMs = clock.nowMs(),
             )
             repository.insertTicket(ticket)
-            val stamp = mintService.mintArrivalStamp(ticket, repository.listStamps())
-            repository.insertStamp(stamp)
             collectedTickets += ticket
-            collectedStamps += stamp
+            mintStampIfInternational(ticket)?.let { collectedStamps += it }
             createdAny = true
         }
 
@@ -116,8 +115,6 @@ class ImportBoardingPassUseCase(
         if (origin.length != 3 || destination.length != 3) {
             return ImportOutcome.Failed("Airports must be 3-letter IATA codes.")
         }
-        // Flight number is optional; validate format only when provided
-        // (no specific format validation needed for flight numbers)
 
         // Only check for duplicates when we have a flight number to match
         if (flightNumber.isNotEmpty()) {
@@ -152,15 +149,26 @@ class ImportBoardingPassUseCase(
             createdAtEpochMs = clock.nowMs(),
         )
         repository.insertTicket(ticket)
-        val stamp = mintService.mintArrivalStamp(ticket, repository.listStamps())
-        repository.insertStamp(stamp)
-        return ImportOutcome.Collected(listOf(ticket), listOf(stamp))
+        val stamp = mintStampIfInternational(ticket)
+        return ImportOutcome.Collected(listOf(ticket), listOfNotNull(stamp))
     }
 
     suspend fun importSample(sampleId: String): ImportOutcome {
         val sample = SampleBoardingPasses.byId(sampleId)
             ?: return ImportOutcome.Failed("Unknown sample pass: $sampleId")
         return importRaw(sample.rawBcbp, TicketSource.SAMPLE)
+    }
+
+    /**
+     * International flights mint an arrival stamp; domestic same-country flights do not.
+     */
+    private suspend fun mintStampIfInternational(ticket: FlightTicket): PassportStamp? {
+        if (AirportDirectory.isDomesticFlight(ticket.originIata, ticket.destinationIata)) {
+            return null
+        }
+        val stamp = mintService.mintArrivalStamp(ticket, repository.listStamps())
+        repository.insertStamp(stamp)
+        return stamp
     }
 }
 
