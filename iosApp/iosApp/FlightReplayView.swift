@@ -20,6 +20,10 @@ struct FlightReplayView: View {
 
     private let brass = Color(hex: "#C9A227")
     private let legDuration: TimeInterval = 4.2
+    /// Brief pause at the destination before switching tickets.
+    private let interLegHoldNanoseconds: UInt64 = 350_000_000
+    /// Hold progress at 0 on the new leg so the chase camera can glide to the origin (~0.55s).
+    private let interLegGlideNanoseconds: UInt64 = 550_000_000
 
     private var orderedTickets: [FlightTicket] {
         tickets.sorted { lhs, rhs in
@@ -71,6 +75,8 @@ struct FlightReplayView: View {
             .ignoresSafeArea()
             .background(spaceBlack)
 
+            // HUD respects safe areas; map behind stays full-bleed (ignoresSafeArea above).
+            // A child `.ignoresSafeArea()` can zero the ZStack safe-area guide — re-apply padding here.
             VStack(spacing: 0) {
                 topBar
                 Spacer()
@@ -81,6 +87,8 @@ struct FlightReplayView: View {
                 }
                 controls
             }
+            .safeAreaPadding(.top)
+            .safeAreaPadding(.bottom)
         }
         .onAppear(perform: startReplay)
         .onDisappear {
@@ -112,7 +120,7 @@ struct FlightReplayView: View {
             .accessibilityLabel("Close replay")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
+        .padding(.top, 8)
     }
 
     private var progressCaption: String {
@@ -271,10 +279,21 @@ struct FlightReplayView: View {
             }
             holdBetweenLegs = true
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 350_000_000)
+                try? await Task.sleep(nanoseconds: interLegHoldNanoseconds)
+                guard !Task.isCancelled else { return }
+                // Switch ticket with progress held at 0; Coordinator display-link glides the camera.
+                guard legIndex < orderedTickets.count - 1 else {
+                    holdBetweenLegs = false
+                    isPlaying = false
+                    return
+                }
+                legIndex += 1
+                legProgress = 0
+                cameraToken += 1
+                try? await Task.sleep(nanoseconds: interLegGlideNanoseconds)
                 guard !Task.isCancelled else { return }
                 holdBetweenLegs = false
-                advanceLeg()
+                isPlaying = true
             }
             return
         }
