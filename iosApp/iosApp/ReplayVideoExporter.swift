@@ -102,11 +102,11 @@ final class ReplayVideoExporter: @unchecked Sendable {
         ordered: [FlightTicket],
         progress: @escaping (Double) -> Void
     ) throws -> URL {
-        throwIfCancelled()
+        try throwIfCancelled()
         progress(0.02)
 
         let mapCapture = captureSatelliteMap(routes: input.routes)
-        throwIfCancelled()
+        try throwIfCancelled()
         progress(0.08)
 
         let planeImage = renderPlaneImage()
@@ -183,10 +183,10 @@ final class ReplayVideoExporter: @unchecked Sendable {
         writer.startSession(atSourceTime: .zero)
 
         for frameIndex in 0..<totalFrames {
-            throwIfCancelled()
+            try throwIfCancelled()
             while !writerInput.isReadyForMoreMediaData {
                 Thread.sleep(forTimeInterval: 0.002)
-                throwIfCancelled()
+                try throwIfCancelled()
             }
 
             let state = timing.state(atFrame: frameIndex, legs: legs)
@@ -223,7 +223,7 @@ final class ReplayVideoExporter: @unchecked Sendable {
             }
         }
 
-        throwIfCancelled()
+        try throwIfCancelled()
         writerInput.markAsFinished()
 
         let finishGroup = DispatchGroup()
