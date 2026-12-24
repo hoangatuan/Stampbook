@@ -20,6 +20,10 @@ struct FlightReplayView: View {
 
     private let brass = Color(hex: "#C9A227")
     private let legDuration: TimeInterval = 4.2
+    /// Brief pause at the destination before switching tickets.
+    private let interLegHoldNanoseconds: UInt64 = 350_000_000
+    /// Hold progress at 0 on the new leg while the chase camera glides (~0.85s + small buffer).
+    private let interLegGlideNanoseconds: UInt64 = 900_000_000
 
     private var orderedTickets: [FlightTicket] {
         tickets.sorted { lhs, rhs in
@@ -70,10 +74,16 @@ struct FlightReplayView: View {
             )
             .ignoresSafeArea()
             .background(spaceBlack)
-
+        }
+        // Lock the root to screen bounds so updating counters can't push layout sideways.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            topBar
+                .frame(maxWidth: .infinity)
+                .safeAreaPadding(.top)
+        }
+        .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
-                topBar
-                Spacer()
                 if let ticket = currentTicket {
                     flightHUD(ticket)
                 } else {
@@ -81,6 +91,8 @@ struct FlightReplayView: View {
                 }
                 controls
             }
+            .frame(maxWidth: .infinity)
+            .safeAreaPadding(.bottom)
         }
         .onAppear(perform: startReplay)
         .onDisappear {
@@ -91,16 +103,21 @@ struct FlightReplayView: View {
     }
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Replay \(yearLabel)")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
                 Text(progressCaption)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .bold))
@@ -112,7 +129,10 @@ struct FlightReplayView: View {
             .accessibilityLabel("Close replay")
         }
         .padding(.horizontal, 16)
-        .padding(.top, 14)
+        .padding(.top, 8)
+        .frame(maxWidth: .infinity)
+        // No animation on the header — digit updates must not slide the bar.
+        .transaction { $0.animation = nil }
     }
 
     private var progressCaption: String {
@@ -137,12 +157,14 @@ struct FlightReplayView: View {
             ) {
                 Text(airlineLine)
                     .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
             }
             Text(FlightDisplayText.joined(
                 "\(ticket.originIata) → \(ticket.destinationIata)",
                 ticket.flightDateIso
             ))
             .font(.system(size: 13, weight: .medium, design: .monospaced))
+            .lineLimit(1)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
@@ -155,6 +177,7 @@ struct FlightReplayView: View {
         )
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
+        .transaction { $0.animation = nil }
     }
 
     private var emptyHUD: some View {
@@ -175,8 +198,19 @@ struct FlightReplayView: View {
                         .fill(brass)
                         .frame(width: max(6, geo.size.width * overallProgress), height: 6)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            scrub(to: value.location.x / max(geo.size.width, 1))
+                        }
+                        .onEnded { value in
+                            scrub(to: value.location.x / max(geo.size.width, 1))
+                        }
+                )
             }
-            .frame(height: 6)
+            .frame(height: 28)
             .padding(.horizontal, 20)
 
             HStack(spacing: 28) {
@@ -212,6 +246,7 @@ struct FlightReplayView: View {
             .padding(.bottom, 28)
         }
         .padding(.top, 4)
+        .frame(maxWidth: .infinity)
         .background(
             LinearGradient(
                 colors: [Color.black.opacity(0), Color.black.opacity(0.72)],
@@ -260,10 +295,21 @@ struct FlightReplayView: View {
             }
             holdBetweenLegs = true
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 350_000_000)
+                try? await Task.sleep(nanoseconds: interLegHoldNanoseconds)
+                guard !Task.isCancelled else { return }
+                // Switch ticket with progress held at 0; Coordinator display-link glides the camera.
+                guard legIndex < orderedTickets.count - 1 else {
+                    holdBetweenLegs = false
+                    isPlaying = false
+                    return
+                }
+                legIndex += 1
+                legProgress = 0
+                cameraToken += 1
+                try? await Task.sleep(nanoseconds: interLegGlideNanoseconds)
                 guard !Task.isCancelled else { return }
                 holdBetweenLegs = false
-                advanceLeg()
+                isPlaying = true
             }
             return
         }
@@ -318,5 +364,24 @@ struct FlightReplayView: View {
         legIndex += 1
         legProgress = 0
         cameraToken += 1
+    }
+
+    /// Map overall timeline fraction → leg index + in-leg progress; camera chase catches up via progress jumps.
+    private func scrub(to fraction: Double) {
+        let n = orderedTickets.count
+        guard n > 0 else { return }
+        holdBetweenLegs = false
+        let clamped = min(max(fraction, 0), 1)
+        let scaled = clamped * Double(n)
+        let index = min(Int(floor(scaled)), n - 1)
+        let progress = min(max(scaled - Double(index), 0), 1)
+        let legChanged = index != legIndex
+        legIndex = index
+        legProgress = progress
+        if legChanged {
+            cameraToken += 1
+        }
+        // Pause while scrubbing so chase camera isn't fighting playback.
+        isPlaying = false
     }
 }
