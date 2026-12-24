@@ -41,21 +41,6 @@ struct TicketBoxView: View {
         "Report"
     }
 
-    /// Stamps relevant to the current year filter (ticket-linked or destination match).
-    private var stampsForYear: [PassportStamp] {
-        let ticketIds = Set(visibleTickets.map(\.id))
-        let destinations = Set(
-            visibleTickets.map {
-                $0.destinationIata.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            }
-        )
-        let filtered = store.stamps.filter { stamp in
-            if let ticketId = stamp.ticketId, ticketIds.contains(ticketId) { return true }
-            return destinations.contains(stamp.airportIata.uppercased())
-        }
-        return filtered.isEmpty && yearFilter == "All" ? store.stamps : filtered
-    }
-
     var body: some View {
         NavigationStack {
             Group {
@@ -159,10 +144,9 @@ struct TicketBoxView: View {
             }
             .fullScreenCover(isPresented: $showFlightReport) {
                 FlightSummaryReportView(
-                    yearFilter: yearFilter,
-                    tickets: visibleTickets,
-                    stamps: stampsForYear,
-                    routes: Array(stats.routes),
+                    allTickets: store.tickets,
+                    initialYearFilter: yearFilter == "All" ? nil : yearFilter,
+                    allStamps: store.stamps,
                     onClose: { showFlightReport = false }
                 )
                 .environmentObject(store)

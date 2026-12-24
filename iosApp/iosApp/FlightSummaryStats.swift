@@ -127,7 +127,7 @@ struct FlightSummaryStats {
     static func yearLabel(for yearFilter: String) -> String {
         let trimmed = yearFilter.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed.caseInsensitiveCompare("All") == .orderedSame {
-            return "ALL TIME"
+            return "ALL-TIME"
         }
         return trimmed.uppercased()
     }

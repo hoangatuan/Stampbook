@@ -68,9 +68,12 @@ struct ScaledShareCardPreview: View {
 
     var body: some View {
         GeometryReader { geo in
+            // Leave a little vertical slack so the year + template pill bars
+            // on FlightSummaryReportView never clip the 9:16 preview on
+            // compact phones (e.g. iPhone 16 Pro 402×874).
             let scale = min(
-                (geo.size.width - 32) / logicalWidth,
-                (geo.size.height - 16) / logicalHeight,
+                (geo.size.width - 28) / logicalWidth,
+                (geo.size.height - 12) / logicalHeight,
                 1.0
             )
             let scaledWidth = logicalWidth * scale
