@@ -1,3 +1,4 @@
+import CoreLocation
 import MapKit
 import Shared
 import SwiftUI
@@ -24,7 +25,13 @@ enum FlightGlobeCamera {
 
     /// Floor so realistic-elevation cameras stay above terrain / tile edges.
     static let minimumScenicDistance: CLLocationDistance = 5_800_000
-    static let minimumReplayDistance: CLLocationDistance = 6_500_000
+    /// Chase-camera floor — realistic satellite elevation must stay above this.
+    static let minimumReplayDistance: CLLocationDistance = 3_600_000
+    static let chaseDistanceNear: CLLocationDistance = 3_800_000
+    static let chaseDistanceFar: CLLocationDistance = 5_400_000
+    static let chasePitch: CGFloat = 48
+    /// Look-ahead along the geodesic so the plane sits slightly below frame center.
+    static let chaseLookAhead: Double = 0.04
     static let selectionFlyDuration: TimeInterval = 0.70
 
     static func cameraFraming(
@@ -93,19 +100,66 @@ enum FlightGlobeCamera {
         )
     }
 
+    /// True chase camera: center on the plane (or a slight geodesic look-ahead),
+    /// altitude adapts to leg length with a gentle mid-cruise arc, pitch ~50°.
     static func replayCamera(
         origin: CLLocationCoordinate2D,
         destination: CLLocationCoordinate2D,
-        plane: CLLocationCoordinate2D,
-        heading: CLLocationDirection
+        lookAt: CLLocationCoordinate2D,
+        heading: CLLocationDirection,
+        progress: Double
     ) -> MKMapCamera {
-        cameraFraming(
-            coordinates: [origin, destination, plane],
-            pitch: 44,
-            distanceMultiplier: 2.15,
-            minimumDistance: minimumReplayDistance,
+        let legMeters = greatCircleMeters(from: origin, to: destination)
+        let distance = chaseDistance(legMeters: legMeters, progress: progress)
+        let pitch = chasePitch + CGFloat(sin(min(max(progress, 0), 1) * .pi) * 4) // 48°…52° mid-cruise
+        return MKMapCamera(
+            lookingAtCenter: lookAt,
+            fromDistance: distance,
+            pitch: pitch,
             heading: heading
         )
+    }
+
+    /// Map short hops near, long-haul farther; bump altitude slightly mid-cruise.
+    static func chaseDistance(legMeters: CLLocationDistance, progress: Double) -> CLLocationDistance {
+        // ~500 km → near chase; ~10_000 km+ → far chase.
+        let spanT = min(max((legMeters - 500_000) / 9_500_000, 0), 1)
+        let base = chaseDistanceNear + (chaseDistanceFar - chaseDistanceNear) * spanT
+        let midArc = sin(min(max(progress, 0), 1) * .pi) * 0.07
+        return max(minimumReplayDistance, base * (1 + midArc))
+    }
+
+    static func greatCircleMeters(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> CLLocationDistance {
+        let a = CLLocation(latitude: from.latitude, longitude: from.longitude)
+        let b = CLLocation(latitude: to.latitude, longitude: to.longitude)
+        return a.distance(from: b)
+    }
+
+    /// Shortest signed delta in degrees, in (-180, 180].
+    static func shortestAngleDelta(from: CLLocationDirection, to: CLLocationDirection) -> CLLocationDirection {
+        ((to - from + 540).truncatingRemainder(dividingBy: 360)) - 180
+    }
+
+    static func lerpAngle(from: CLLocationDirection, to: CLLocationDirection, t: Double) -> CLLocationDirection {
+        let clamped = min(max(t, 0), 1)
+        let next = from + shortestAngleDelta(from: from, to: to) * clamped
+        return (next + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    static func lerpCoordinate(
+        from: CLLocationCoordinate2D,
+        to: CLLocationCoordinate2D,
+        t: Double
+    ) -> CLLocationCoordinate2D {
+        let clamped = min(max(t, 0), 1)
+        let lat = from.latitude + (to.latitude - from.latitude) * clamped
+        var dLon = to.longitude - from.longitude
+        if dLon > 180 { dLon -= 360 }
+        if dLon < -180 { dLon += 360 }
+        var lon = from.longitude + dLon * clamped
+        if lon > 180 { lon -= 360 }
+        if lon < -180 { lon += 360 }
+        return CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
 
     static func bearing(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D) -> CLLocationDirection {
@@ -360,9 +414,11 @@ final class AirplaneAnnotationView: MKAnnotationView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func apply(heading: CLLocationDirection) {
-        // SF Symbol airplane in the baked image points up-right (~45°).
-        transform = CGAffineTransform(rotationAngle: CGFloat((heading - 45) * .pi / 180))
+    /// Screen-align the plane nose to `planeHeading` while the map is rotated by `cameraHeading`.
+    /// SF Symbol `"airplane"` points East/right (= 90° clockwise from North).
+    func apply(heading planeHeading: CLLocationDirection, cameraHeading: CLLocationDirection) {
+        let screenDegrees = planeHeading - cameraHeading - 90
+        transform = CGAffineTransform(rotationAngle: CGFloat(screenDegrees * .pi / 180))
     }
 }
 
@@ -480,6 +536,10 @@ struct FlightGlobeMapView: UIViewRepresentable {
             )
             coordinator.hasPresentedCamera = true
             coordinator.lastCameraToken = cameraToken
+        } else if interactionMode == .replay, cameraTokenChanged {
+            // Prev/Next/Restart — accelerate chase blend without snapping.
+            coordinator.noteReplayCameraJump()
+            coordinator.lastCameraToken = cameraToken
         }
 
         coordinator.updateReplay(replayProgress, on: map)
@@ -507,6 +567,20 @@ struct FlightGlobeMapView: UIViewRepresentable {
         /// Style metadata for plain MapKit polylines (never store on MKPolyline subclasses).
         private var routeStyles: [ObjectIdentifier: RoutePolylineStyle] = [:]
         private var trailStyles: [ObjectIdentifier: TrailPolylineStyle] = [:]
+
+        // Chase-camera smoothing (kept on Coordinator — lightweight, no per-frame allocs).
+        private var chaseCenter: CLLocationCoordinate2D?
+        private var chaseDistance: CLLocationDistance?
+        private var chaseHeading: CLLocationDirection?
+        private var chasePitch: CGFloat?
+        private var chaseTicketId: String?
+        private var lastChaseProgress: Double = 0
+        /// Elevated blend for a few frames after leg jumps / scrub snaps.
+        private var chaseCatchUpFrames: Int = 0
+
+        func noteReplayCameraJump() {
+            chaseCatchUpFrames = max(chaseCatchUpFrames, 18)
+        }
 
         func applyInteractionMode(_ mode: FlightGlobeInteractionMode, on map: MKMapView) {
             let interactive = mode == .interactive
@@ -721,6 +795,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 }
                 clearTrail(on: map)
                 trailTicketId = nil
+                resetChaseSmoothing()
                 return
             }
 
@@ -750,27 +825,105 @@ struct FlightGlobeMapView: UIViewRepresentable {
             }
 
             let pose = FlightGlobeCamera.interpolate(along: points, progress: snapshot.progress)
+            let lookAheadT = min(snapshot.progress + FlightGlobeCamera.chaseLookAhead, 1)
+            let lookAt = FlightGlobeCamera.interpolate(along: points, progress: lookAheadT).coordinate
+
+            // Leg change or scrub jump → catch up faster without fighting the controller.
+            let ticketChanged = chaseTicketId != key
+            let progressJump = abs(snapshot.progress - lastChaseProgress) > 0.12
+            if ticketChanged || progressJump {
+                chaseCatchUpFrames = max(chaseCatchUpFrames, ticketChanged ? 18 : 10)
+            }
+            chaseTicketId = key
+            lastChaseProgress = snapshot.progress
+
+            let target = FlightGlobeCamera.replayCamera(
+                origin: snapshot.origin,
+                destination: snapshot.destination,
+                lookAt: lookAt,
+                heading: pose.heading,
+                progress: snapshot.progress
+            )
+            let smoothed = smoothChaseCamera(toward: target)
+            map.camera = smoothed
+
+            let cameraHeading = smoothed.heading
             if let airplaneAnnotation {
                 UIView.performWithoutAnimation {
                     airplaneAnnotation.coordinate = pose.coordinate
                 }
                 airplaneAnnotation.heading = pose.heading
                 if let view = map.view(for: airplaneAnnotation) as? AirplaneAnnotationView {
-                    view.apply(heading: pose.heading)
+                    view.apply(heading: pose.heading, cameraHeading: cameraHeading)
                 }
             } else {
                 let plane = AirplaneAnnotation(coordinate: pose.coordinate, heading: pose.heading)
                 airplaneAnnotation = plane
                 map.addAnnotation(plane)
             }
+        }
 
-            let look = FlightGlobeCamera.replayCamera(
-                origin: snapshot.origin,
-                destination: snapshot.destination,
-                plane: pose.coordinate,
-                heading: pose.heading
+        private func resetChaseSmoothing() {
+            chaseCenter = nil
+            chaseDistance = nil
+            chaseHeading = nil
+            chasePitch = nil
+            chaseTicketId = nil
+            lastChaseProgress = 0
+            chaseCatchUpFrames = 0
+        }
+
+        /// Exponential damp of center / distance / heading / pitch toward the chase target.
+        private func smoothChaseCamera(toward target: MKMapCamera) -> MKMapCamera {
+            let catchingUp = chaseCatchUpFrames > 0
+            if catchingUp { chaseCatchUpFrames -= 1 }
+
+            // Higher alpha while catching up after leg jumps / scrub; gentle cruise otherwise.
+            let centerT = catchingUp ? 0.42 : 0.22
+            let distanceT = catchingUp ? 0.38 : 0.16
+            let headingT = catchingUp ? 0.36 : 0.18
+            let pitchT = catchingUp ? 0.40 : 0.20
+
+            let center: CLLocationCoordinate2D
+            if let prior = chaseCenter {
+                center = FlightGlobeCamera.lerpCoordinate(from: prior, to: target.centerCoordinate, t: centerT)
+            } else {
+                center = target.centerCoordinate
+            }
+
+            let distance: CLLocationDistance
+            if let prior = chaseDistance {
+                distance = prior + (target.centerCoordinateDistance - prior) * distanceT
+            } else {
+                distance = target.centerCoordinateDistance
+            }
+
+            let heading: CLLocationDirection
+            if let prior = chaseHeading {
+                heading = FlightGlobeCamera.lerpAngle(from: prior, to: target.heading, t: headingT)
+            } else {
+                heading = target.heading
+            }
+
+            let pitch: CGFloat
+            if let prior = chasePitch {
+                pitch = prior + (target.pitch - prior) * CGFloat(pitchT)
+            } else {
+                pitch = target.pitch
+            }
+
+            let clampedDistance = max(distance, FlightGlobeCamera.minimumReplayDistance)
+            chaseCenter = center
+            chaseDistance = clampedDistance
+            chaseHeading = heading
+            chasePitch = pitch
+
+            return MKMapCamera(
+                lookingAtCenter: center,
+                fromDistance: clampedDistance,
+                pitch: pitch,
+                heading: heading
             )
-            map.camera = look
         }
 
         private func clearTrail(on map: MKMapView) {
@@ -839,7 +992,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 view.annotation = plane
                 view.displayPriority = .required
                 view.collisionMode = .none
-                view.apply(heading: plane.heading)
+                view.apply(heading: plane.heading, cameraHeading: mapView.camera.heading)
                 return view
             }
             return nil

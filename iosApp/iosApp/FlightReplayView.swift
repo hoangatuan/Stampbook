@@ -175,8 +175,19 @@ struct FlightReplayView: View {
                         .fill(brass)
                         .frame(width: max(6, geo.size.width * overallProgress), height: 6)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            scrub(to: value.location.x / max(geo.size.width, 1))
+                        }
+                        .onEnded { value in
+                            scrub(to: value.location.x / max(geo.size.width, 1))
+                        }
+                )
             }
-            .frame(height: 6)
+            .frame(height: 28)
             .padding(.horizontal, 20)
 
             HStack(spacing: 28) {
@@ -318,5 +329,24 @@ struct FlightReplayView: View {
         legIndex += 1
         legProgress = 0
         cameraToken += 1
+    }
+
+    /// Map overall timeline fraction → leg index + in-leg progress; camera chase catches up via progress jumps.
+    private func scrub(to fraction: Double) {
+        let n = orderedTickets.count
+        guard n > 0 else { return }
+        holdBetweenLegs = false
+        let clamped = min(max(fraction, 0), 1)
+        let scaled = clamped * Double(n)
+        let index = min(Int(floor(scaled)), n - 1)
+        let progress = min(max(scaled - Double(index), 0), 1)
+        let legChanged = index != legIndex
+        legIndex = index
+        legProgress = progress
+        if legChanged {
+            cameraToken += 1
+        }
+        // Pause while scrubbing so chase camera isn't fighting playback.
+        isPlaying = false
     }
 }
