@@ -7,6 +7,7 @@ struct FlightReplayView: View {
     let tickets: [FlightTicket]
     let routes: [FlightRoutePair]
     let yearLabel: String
+    let countryCount: Int
     let formatKm: (Int) -> String
     let distanceKm: (FlightTicket) -> Int
     let onClose: () -> Void
@@ -18,12 +19,29 @@ struct FlightReplayView: View {
     @State private var holdBetweenLegs = false
     @State private var loopTask: Task<Void, Never>?
 
+    @State private var exportPhase: ExportPhase = .idle
+    @State private var exportProgress: Double = 0
+    @State private var exportedURL: URL?
+    @State private var exportTask: Task<Void, Never>?
+    @State private var exporter: ReplayVideoExporter?
+    @State private var showShareSheet = false
+    @State private var saveConfirmationVisible = false
+
     private let brass = Color(hex: "#C9A227")
+    private let brightGold = Color(hex: "#F5D061")
+    private let cream = Color(hex: "#F5EFE4")
     private let legDuration: TimeInterval = 4.2
     /// Brief pause at the destination before switching tickets.
     private let interLegHoldNanoseconds: UInt64 = 350_000_000
     /// Hold progress at 0 on the new leg while the chase camera glides (~0.85s + small buffer).
     private let interLegGlideNanoseconds: UInt64 = 900_000_000
+
+    private enum ExportPhase: Equatable {
+        case idle
+        case exporting
+        case ready
+        case failed(String)
+    }
 
     private var orderedTickets: [FlightTicket] {
         tickets.sorted { lhs, rhs in
@@ -94,11 +112,26 @@ struct FlightReplayView: View {
             .frame(maxWidth: .infinity)
             .safeAreaPadding(.bottom)
         }
+        .overlay {
+            exportOverlay
+        }
+        .sheet(isPresented: $showShareSheet) {
+            if let exportedURL {
+                ReplayShareSheet(url: exportedURL)
+            }
+        }
         .onAppear(perform: startReplay)
         .onDisappear {
             isPlaying = false
             loopTask?.cancel()
             loopTask = nil
+            cancelExport(cleanupFile: true)
+            if let exportedURL {
+                try? FileManager.default.removeItem(at: exportedURL)
+                self.exportedURL = nil
+            }
+            exportPhase = .idle
+            saveConfirmationVisible = false
         }
     }
 
@@ -118,6 +151,21 @@ struct FlightReplayView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
+            Button(action: startExport) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(cream)
+                    .frame(width: 34, height: 34)
+                    .background(Color.black.opacity(0.45), in: Circle())
+                    .overlay(
+                        Circle().stroke(brass.opacity(0.55), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(orderedTickets.isEmpty || exportPhase == .exporting)
+            .opacity(orderedTickets.isEmpty ? 0.35 : 1)
+            .accessibilityLabel("Export replay video")
+
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .bold))
@@ -133,6 +181,123 @@ struct FlightReplayView: View {
         .frame(maxWidth: .infinity)
         // No animation on the header — digit updates must not slide the bar.
         .transaction { $0.animation = nil }
+    }
+
+    @ViewBuilder
+    private var exportOverlay: some View {
+        switch exportPhase {
+        case .idle:
+            EmptyView()
+        case .exporting:
+            ZStack {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                VStack(spacing: 16) {
+                    Text("Exporting replay… \(Int((exportProgress * 100).rounded()))%")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(cream)
+                        .monospacedDigit()
+                    ProgressView(value: exportProgress)
+                        .tint(brass)
+                        .frame(width: 220)
+                    Button("Cancel") {
+                        cancelExport(cleanupFile: true)
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(brightGold)
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .background(spaceBlack.opacity(0.92), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(brass.opacity(0.45), lineWidth: 1)
+                )
+            }
+            .transition(.opacity)
+        case .ready:
+            ZStack {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                VStack(spacing: 18) {
+                    if saveConfirmationVisible {
+                        Label("Saved to Photos", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(brightGold)
+                    } else {
+                        Text("Replay ready")
+                            .font(.system(size: 17, weight: .bold))
+                            .foregroundStyle(cream)
+                    }
+
+                    Button(action: saveExportedVideo) {
+                        Label("Save to Photos", systemImage: "photo")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: "#1F2A44"))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(brass, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showShareSheet = true
+                    } label: {
+                        Label("Share Video", systemImage: "square.and.arrow.up")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(cream)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(brass.opacity(0.7), lineWidth: 1.2)
+                            )
+                    }
+                    .buttonStyle(.plain)
+
+                    Button("Done") {
+                        dismissExportOverlay(cleanupFile: false)
+                    }
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 24)
+                .frame(maxWidth: 300)
+                .background(spaceBlack.opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(brass.opacity(0.45), lineWidth: 1)
+                )
+            }
+            .transition(.opacity)
+        case let .failed(message):
+            ZStack {
+                Color.black.opacity(0.55).ignoresSafeArea()
+                VStack(spacing: 14) {
+                    Text("Export failed")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(cream)
+                    Text(message)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                        .multilineTextAlignment(.center)
+                    Button("Dismiss") {
+                        dismissExportOverlay(cleanupFile: true)
+                    }
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(brightGold)
+                    .buttonStyle(.plain)
+                }
+                .padding(24)
+                .background(spaceBlack.opacity(0.94), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(brass.opacity(0.45), lineWidth: 1)
+                )
+            }
+        }
     }
 
     private var progressCaption: String {
@@ -383,5 +548,97 @@ struct FlightReplayView: View {
         }
         // Pause while scrubbing so chase camera isn't fighting playback.
         isPlaying = false
+    }
+
+    // MARK: - Video export
+
+    private func startExport() {
+        guard !orderedTickets.isEmpty, exportPhase != .exporting else { return }
+        isPlaying = false
+        saveConfirmationVisible = false
+        exportProgress = 0
+        exportPhase = .exporting
+
+        if let old = exportedURL {
+            try? FileManager.default.removeItem(at: old)
+            exportedURL = nil
+        }
+
+        let activeExporter = ReplayVideoExporter()
+        exporter = activeExporter
+        let formatKmHandler = formatKm
+        let distanceKmHandler = distanceKm
+        let input = ReplayVideoExporter.Input(
+            tickets: orderedTickets,
+            routes: routes,
+            yearLabel: yearLabel,
+            countryCount: countryCount,
+            formatKm: { formatKmHandler($0) },
+            distanceKm: { distanceKmHandler($0) }
+        )
+
+        exportTask?.cancel()
+        exportTask = Task { @MainActor in
+            do {
+                let url = try await activeExporter.export(input: input) { value in
+                    exportProgress = value
+                }
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: url)
+                    return
+                }
+                exportedURL = url
+                exportPhase = .ready
+                exporter = nil
+            } catch is CancellationError {
+                exportPhase = .idle
+                exporter = nil
+            } catch let error as ReplayVideoExporter.ExportError where error == .cancelled {
+                exportPhase = .idle
+                exporter = nil
+            } catch {
+                exportPhase = .failed(error.localizedDescription)
+                exporter = nil
+            }
+        }
+    }
+
+    private func cancelExport(cleanupFile: Bool) {
+        exportTask?.cancel()
+        exportTask = nil
+        exporter?.cancel()
+        exporter = nil
+        if cleanupFile, let exportedURL {
+            try? FileManager.default.removeItem(at: exportedURL)
+            self.exportedURL = nil
+        }
+        if exportPhase == .exporting {
+            exportPhase = .idle
+        }
+        exportProgress = 0
+    }
+
+    private func dismissExportOverlay(cleanupFile: Bool) {
+        if cleanupFile, let exportedURL {
+            try? FileManager.default.removeItem(at: exportedURL)
+            self.exportedURL = nil
+        }
+        saveConfirmationVisible = false
+        exportPhase = .idle
+        exportProgress = 0
+    }
+
+    private func saveExportedVideo() {
+        guard let exportedURL else { return }
+        Task { @MainActor in
+            do {
+                try await ReplayVideoLibrary.saveToPhotos(url: exportedURL)
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    saveConfirmationVisible = true
+                }
+            } catch {
+                exportPhase = .failed(error.localizedDescription)
+            }
+        }
     }
 }
