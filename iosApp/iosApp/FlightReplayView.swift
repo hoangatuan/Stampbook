@@ -22,8 +22,8 @@ struct FlightReplayView: View {
     private let legDuration: TimeInterval = 4.2
     /// Brief pause at the destination before switching tickets.
     private let interLegHoldNanoseconds: UInt64 = 350_000_000
-    /// Hold progress at 0 on the new leg so the chase camera can glide to the origin (~0.55s).
-    private let interLegGlideNanoseconds: UInt64 = 550_000_000
+    /// Hold progress at 0 on the new leg while the chase camera glides (~0.85s + small buffer).
+    private let interLegGlideNanoseconds: UInt64 = 900_000_000
 
     private var orderedTickets: [FlightTicket] {
         tickets.sorted { lhs, rhs in
@@ -74,12 +74,16 @@ struct FlightReplayView: View {
             )
             .ignoresSafeArea()
             .background(spaceBlack)
-
-            // HUD respects safe areas; map behind stays full-bleed (ignoresSafeArea above).
-            // A child `.ignoresSafeArea()` can zero the ZStack safe-area guide — re-apply padding here.
+        }
+        // Lock the root to screen bounds so updating counters can't push layout sideways.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) {
+            topBar
+                .frame(maxWidth: .infinity)
+                .safeAreaPadding(.top)
+        }
+        .overlay(alignment: .bottom) {
             VStack(spacing: 0) {
-                topBar
-                Spacer()
                 if let ticket = currentTicket {
                     flightHUD(ticket)
                 } else {
@@ -87,7 +91,7 @@ struct FlightReplayView: View {
                 }
                 controls
             }
-            .safeAreaPadding(.top)
+            .frame(maxWidth: .infinity)
             .safeAreaPadding(.bottom)
         }
         .onAppear(perform: startReplay)
@@ -99,16 +103,21 @@ struct FlightReplayView: View {
     }
 
     private var topBar: some View {
-        HStack {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Replay \(yearLabel)")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(.white)
+                    .lineLimit(1)
                 Text(progressCaption)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             Button(action: onClose) {
                 Image(systemName: "xmark")
                     .font(.system(size: 14, weight: .bold))
@@ -121,6 +130,9 @@ struct FlightReplayView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
+        .frame(maxWidth: .infinity)
+        // No animation on the header — digit updates must not slide the bar.
+        .transaction { $0.animation = nil }
     }
 
     private var progressCaption: String {
@@ -145,12 +157,14 @@ struct FlightReplayView: View {
             ) {
                 Text(airlineLine)
                     .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
             }
             Text(FlightDisplayText.joined(
                 "\(ticket.originIata) → \(ticket.destinationIata)",
                 ticket.flightDateIso
             ))
             .font(.system(size: 13, weight: .medium, design: .monospaced))
+            .lineLimit(1)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
@@ -163,6 +177,7 @@ struct FlightReplayView: View {
         )
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
+        .transaction { $0.animation = nil }
     }
 
     private var emptyHUD: some View {
@@ -231,6 +246,7 @@ struct FlightReplayView: View {
             .padding(.bottom, 28)
         }
         .padding(.top, 4)
+        .frame(maxWidth: .infinity)
         .background(
             LinearGradient(
                 colors: [Color.black.opacity(0), Color.black.opacity(0.72)],

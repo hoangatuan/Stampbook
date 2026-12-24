@@ -32,8 +32,10 @@ enum FlightGlobeCamera {
     static let chasePitch: CGFloat = 48
     /// Look-ahead along the geodesic so the plane sits slightly below frame center.
     static let chaseLookAhead: Double = 0.04
-    /// Extra altitude during inter-city leg blends so deep LODs aren't requested mid-pan.
-    static let legTransitionAltitudeBoost: Double = 1.15
+    /// Peak mid-glide altitude multiplier (≈ +28%) so MapKit stays on cached globe LODs.
+    static let legTransitionAltitudeBoost: Double = 0.28
+    /// Wall-clock leg glide — must be time-based (ProMotion 120 Hz makes frame counts too fast).
+    static let legGlideDuration: CFTimeInterval = 0.85
     static let selectionFlyDuration: TimeInterval = 0.70
 
     static func cameraFraming(
@@ -322,6 +324,7 @@ enum AirportAnnotationArt {
 enum AirplaneAnnotationArt {
     private static var cached: UIImage?
 
+    /// Pre-rasterized glyph with the nose pointing **north / up** (SF Symbol `airplane` is east by default).
     static func image() -> UIImage {
         if let cached { return cached }
         let size = CGSize(width: 44, height: 44)
@@ -338,11 +341,12 @@ enum AirplaneAnnotationArt {
             if let symbol = UIImage(systemName: "airplane", withConfiguration: config)?
                 .withTintColor(FlightGlobeCamera.planeGold, renderingMode: .alwaysOriginal) {
                 let symbolSize = symbol.size
-                let origin = CGPoint(
-                    x: (size.width - symbolSize.width) / 2,
-                    y: (size.height - symbolSize.height) / 2
-                )
-                symbol.draw(at: origin)
+                // Rotate −90° so the east-pointing SF Symbol noses straight up (north).
+                cg.saveGState()
+                cg.translateBy(x: size.width / 2, y: size.height / 2)
+                cg.rotate(by: -.pi / 2)
+                symbol.draw(at: CGPoint(x: -symbolSize.width / 2, y: -symbolSize.height / 2))
+                cg.restoreGState()
             }
         }
         cached = image
@@ -403,6 +407,8 @@ final class AirplaneAnnotation: NSObject, MKAnnotation {
 final class AirplaneAnnotationView: MKAnnotationView {
     /// MapKit resets `MKAnnotationView.transform` when `coordinate` moves — rotate a child instead.
     private let planeImageView = UIImageView(image: AirplaneAnnotationArt.image())
+    /// Radians clockwise from screen-up; re-applied in `layoutSubviews` so layout never drops it.
+    private var noseRotationRadians: CGFloat = 0
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
@@ -411,35 +417,42 @@ final class AirplaneAnnotationView: MKAnnotationView {
         collisionMode = .none
         zPriority = .max
         centerOffset = .zero
+        backgroundColor = .clear
         // Keep `image` nil so MapKit doesn't own / reset the glyph transform.
         image = nil
         planeImageView.contentMode = .center
         planeImageView.isUserInteractionEnabled = false
+        planeImageView.backgroundColor = .clear
         addSubview(planeImageView)
         let size = AirplaneAnnotationArt.image().size
-        frame = CGRect(origin: .zero, size: size)
         bounds = CGRect(origin: .zero, size: size)
-        planeImageView.frame = bounds
+        planeImageView.bounds = bounds
+        planeImageView.center = CGPoint(x: bounds.midX, y: bounds.midY)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        planeImageView.bounds = bounds
-        planeImageView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        noseRotationRadians = 0
+        planeImageView.transform = .identity
     }
 
-    /// Screen-align the plane nose to geographic bearing `H` while the map is rotated by camera heading `C`.
-    /// - Geographic bearing `H`: clockwise from North (0° = N, 90° = E).
-    /// - `MKMapCamera.heading` `C`: rotates the map so geographic bearing `C` points straight UP on screen.
-    /// - Therefore bearing `H` is at clockwise angle `(H - C)` from screen-UP.
-    /// - SF Symbol `"airplane"` points straight RIGHT (+90° from screen-UP), so rotate by `(H - C) - 90`.
-    ///   With north-up (`C == 0`): East→0°, North→−90°, West→+180°, NW(315°)→−135°.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // bounds/center (not frame) so we don't clobber transform; then re-assert rotation.
+        planeImageView.bounds = CGRect(origin: .zero, size: bounds.size)
+        planeImageView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        planeImageView.transform = CGAffineTransform(rotationAngle: noseRotationRadians)
+    }
+
+    /// Nose is baked pointing north/up. Rotate by geographic bearing `H` minus camera heading `C`.
+    /// On a north-up globe (`C ≈ 0`): East=90°, North=0°, West=270°, NW=315°.
     func apply(heading planeHeading: CLLocationDirection, cameraHeading: CLLocationDirection) {
-        let screenDegrees = (planeHeading - cameraHeading) - 90
-        planeImageView.transform = CGAffineTransform(rotationAngle: CGFloat(screenDegrees * .pi / 180))
+        let screenDegrees = planeHeading - cameraHeading
+        noseRotationRadians = CGFloat(screenDegrees * .pi / 180)
+        planeImageView.transform = CGAffineTransform(rotationAngle: noseRotationRadians)
     }
 }
 
@@ -579,6 +592,8 @@ struct FlightGlobeMapView: UIViewRepresentable {
         var fadeInWhenReady = false
         var awaitingFirstRender = false
         private var airplaneAnnotation: AirplaneAnnotation?
+        /// Retained so we can rotate every tick even when `map.view(for:)` is briefly nil.
+        private weak var airplaneView: AirplaneAnnotationView?
         private var trailGlow: MKPolyline?
         private var trailCore: MKPolyline?
         private var trailTicketId: String?
@@ -598,11 +613,10 @@ struct FlightGlobeMapView: UIViewRepresentable {
         private var lastChaseProgress: Double = 0
         /// Elevated blend for a few frames after scrub snaps / camera-token jumps.
         private var chaseCatchUpFrames: Int = 0
-        /// Display-link-driven ease-in-out glide between legs (~0.55s). Needed because
-        /// SwiftUI may not re-call `updateReplay` while leg progress is held at 0.
+        /// Time-based display-link glide between legs (ProMotion-safe; not frame-counted).
         private var legGlideLink: CADisplayLink?
-        private var legGlideFramesRemaining: Int = 0
-        private var legGlideTotalFrames: Int = 0
+        private var isLegGliding = false
+        private var legGlideStartTime: CFTimeInterval = 0
         private var legGlideStartCenter: CLLocationCoordinate2D?
         private var legGlideStartDistance: CLLocationDistance?
         private var legGlideStartPitch: CGFloat?
@@ -614,6 +628,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
 
         func noteReplayCameraJump() {
             // Scrub / Prev / Next — responsive catch-up only (leg glides use startLegGlide).
+            guard !isLegGliding else { return }
             chaseCatchUpFrames = max(chaseCatchUpFrames, 12)
         }
 
@@ -845,6 +860,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 if let airplaneAnnotation {
                     map.removeAnnotation(airplaneAnnotation)
                     self.airplaneAnnotation = nil
+                    self.airplaneView = nil
                 }
                 clearTrail(on: map)
                 trailTicketId = nil
@@ -885,22 +901,23 @@ struct FlightGlobeMapView: UIViewRepresentable {
             let progressJump = abs(snapshot.progress - lastChaseProgress) > 0.12
             if ticketChanged {
                 // Never nil out chaseCenter — glide from the previous destination into the new origin.
+                let takeoffLook = FlightGlobeCamera.interpolate(along: points, progress: FlightGlobeCamera.chaseLookAhead).coordinate
                 let takeoffTarget = FlightGlobeCamera.replayCamera(
                     origin: snapshot.origin,
                     destination: snapshot.destination,
-                    lookAt: lookAt,
+                    lookAt: takeoffLook,
                     heading: pose.heading,
                     progress: 0
                 )
                 startLegGlide(toward: takeoffTarget, on: map)
-            } else if progressJump, legGlideFramesRemaining == 0 {
+            } else if progressJump, !isLegGliding {
                 chaseCatchUpFrames = max(chaseCatchUpFrames, 10)
             }
             chaseTicketId = key
             lastChaseProgress = snapshot.progress
 
-            // While the display-link glide owns the camera, only update trail + airplane.
-            if legGlideFramesRemaining == 0 {
+            // While the display-link glide owns the camera, do NOT overwrite with chase updates.
+            if !isLegGliding {
                 let target = FlightGlobeCamera.replayCamera(
                     origin: snapshot.origin,
                     destination: snapshot.destination,
@@ -926,14 +943,18 @@ struct FlightGlobeMapView: UIViewRepresentable {
                     airplaneAnnotation.coordinate = pose.coordinate
                 }
                 airplaneAnnotation.heading = pose.heading
-                if let view = map.view(for: airplaneAnnotation) as? AirplaneAnnotationView {
+                let view = airplaneView ?? (map.view(for: airplaneAnnotation) as? AirplaneAnnotationView)
+                if let view {
+                    airplaneView = view
                     view.apply(heading: pose.heading, cameraHeading: cameraHeading)
                 }
             } else {
                 let plane = AirplaneAnnotation(coordinate: pose.coordinate, heading: pose.heading)
                 airplaneAnnotation = plane
                 map.addAnnotation(plane)
+                // View is created synchronously for on-screen annotations in most cases.
                 if let view = map.view(for: plane) as? AirplaneAnnotationView {
+                    airplaneView = view
                     view.apply(heading: pose.heading, cameraHeading: cameraHeading)
                 }
             }
@@ -952,79 +973,84 @@ struct FlightGlobeMapView: UIViewRepresentable {
 
         private func startLegGlide(toward target: MKMapCamera, on map: MKMapView) {
             stopLegGlide()
-            chaseCatchUpFrames = 0 // don't fight the glide with scrub-style catch-up
+            chaseCatchUpFrames = 0
             // Preserve prior chase pose as the glide start (do not snap).
             legGlideStartCenter = chaseCenter ?? map.camera.centerCoordinate
-            legGlideStartDistance = chaseDistance ?? map.camera.centerCoordinateDistance
+            legGlideStartDistance = max(
+                chaseDistance ?? map.camera.centerCoordinateDistance,
+                FlightGlobeCamera.minimumReplayDistance
+            )
             legGlideStartPitch = chasePitch ?? map.camera.pitch
             legGlideEndCamera = target
-            // ~0.55s at 60 Hz display link; smoothstep across the full span.
-            legGlideTotalFrames = 34
-            legGlideFramesRemaining = 34
+            legGlideStartTime = CACurrentMediaTime()
+            isLegGliding = true
             let link = CADisplayLink(target: self, selector: #selector(legGlideTick(_:)))
             link.add(to: .main, forMode: .common)
             legGlideLink = link
+            // Apply the first interpolated frame immediately (don't wait for the next vsync).
+            legGlideTick(link)
         }
 
         private func stopLegGlide() {
             legGlideLink?.invalidate()
             legGlideLink = nil
-            legGlideFramesRemaining = 0
-            legGlideTotalFrames = 0
+            isLegGliding = false
+            legGlideStartTime = 0
             legGlideStartCenter = nil
             legGlideStartDistance = nil
             legGlideStartPitch = nil
             legGlideEndCamera = nil
         }
 
-        @objc private func legGlideTick(_ link: CADisplayLink) {
-            guard let map = mapView,
+        @objc func legGlideTick(_ link: CADisplayLink) {
+            guard isLegGliding,
+                  let map = mapView,
                   let start = legGlideStartCenter,
-                  let end = legGlideEndCamera,
-                  legGlideTotalFrames > 0,
-                  legGlideFramesRemaining > 0
+                  let end = legGlideEndCamera
             else {
                 stopLegGlide()
                 return
             }
 
-            let elapsed = Double(legGlideTotalFrames - legGlideFramesRemaining + 1) / Double(legGlideTotalFrames)
-            let eased = elapsed * elapsed * (3 - 2 * elapsed) // smoothstep ease-in-out
+            let rawT = (CACurrentMediaTime() - legGlideStartTime) / FlightGlobeCamera.legGlideDuration
+            let t = min(max(rawT, 0), 1)
+            let eased = t * t * (3 - 2 * t) // smoothstep ease-in-out
 
             let center = FlightGlobeCamera.lerpCoordinate(from: start, to: end.centerCoordinate, t: eased)
             let startDistance = legGlideStartDistance ?? end.centerCoordinateDistance
-            var distance = startDistance + (end.centerCoordinateDistance - startDistance) * eased
-            // Arc slightly higher mid-glide so deep LODs aren't requested between cities.
-            let midBoost = sin(elapsed * .pi) * (FlightGlobeCamera.legTransitionAltitudeBoost - 1)
-            distance = max(distance * (1 + midBoost), FlightGlobeCamera.minimumReplayDistance)
+            let baseDistance = startDistance + (end.centerCoordinateDistance - startDistance) * eased
+            // Arc +28% at midpoint so MapKit stays on cached lower-LOD globe tiles.
+            let midBoost = sin(t * .pi) * FlightGlobeCamera.legTransitionAltitudeBoost
+            let distance = max(baseDistance * (1 + midBoost), FlightGlobeCamera.minimumReplayDistance)
             let startPitch = legGlideStartPitch ?? end.pitch
             let pitch = startPitch + (end.pitch - startPitch) * CGFloat(eased)
-            // North-up chase: keep heading at the rendered north-up value.
-            let heading = end.heading
 
             let camera = MKMapCamera(
                 lookingAtCenter: center,
                 fromDistance: distance,
                 pitch: pitch,
-                heading: heading
+                heading: 0 // north-up chase
             )
             map.camera = camera
 
             chaseCenter = center
-            chaseDistance = max(
-                startDistance + (end.centerCoordinateDistance - startDistance) * eased,
-                FlightGlobeCamera.minimumReplayDistance
-            )
+            chaseDistance = max(baseDistance, FlightGlobeCamera.minimumReplayDistance)
             chasePitch = pitch
             chaseHeading = map.camera.heading
 
-            legGlideFramesRemaining -= 1
-            if legGlideFramesRemaining <= 0 {
+            if t >= 1 {
                 chaseCenter = end.centerCoordinate
                 chaseDistance = max(end.centerCoordinateDistance, FlightGlobeCamera.minimumReplayDistance)
                 chasePitch = end.pitch
                 chaseHeading = map.camera.heading
-                stopLegGlide()
+                // Leave isLegGliding true until after this assignment, then clear.
+                legGlideLink?.invalidate()
+                legGlideLink = nil
+                isLegGliding = false
+                legGlideStartCenter = nil
+                legGlideStartDistance = nil
+                legGlideStartPitch = nil
+                legGlideEndCamera = nil
             }
         }
 
@@ -1147,6 +1173,7 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 view.displayPriority = .required
                 view.collisionMode = .none
                 view.apply(heading: plane.heading, cameraHeading: mapView.camera.heading)
+                airplaneView = view
                 return view
             }
             return nil
