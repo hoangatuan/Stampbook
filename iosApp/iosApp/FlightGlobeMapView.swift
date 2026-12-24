@@ -25,13 +25,15 @@ enum FlightGlobeCamera {
 
     /// Floor so realistic-elevation cameras stay above terrain / tile edges.
     static let minimumScenicDistance: CLLocationDistance = 5_800_000
-    /// Chase-camera floor — realistic satellite elevation must stay above this.
-    static let minimumReplayDistance: CLLocationDistance = 3_600_000
-    static let chaseDistanceNear: CLLocationDistance = 3_800_000
-    static let chaseDistanceFar: CLLocationDistance = 5_400_000
+    /// Chase floor — stay in the global satellite LOD tier (avoids grey uncached tiles).
+    static let minimumReplayDistance: CLLocationDistance = 5_600_000
+    static let chaseDistanceNear: CLLocationDistance = 5_800_000
+    static let chaseDistanceFar: CLLocationDistance = 7_600_000
     static let chasePitch: CGFloat = 48
     /// Look-ahead along the geodesic so the plane sits slightly below frame center.
     static let chaseLookAhead: Double = 0.04
+    /// Extra altitude during inter-city leg blends so deep LODs aren't requested mid-pan.
+    static let legTransitionAltitudeBoost: Double = 1.15
     static let selectionFlyDuration: TimeInterval = 0.70
 
     static func cameraFraming(
@@ -414,10 +416,13 @@ final class AirplaneAnnotationView: MKAnnotationView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Screen-align the plane nose to `planeHeading` while the map is rotated by `cameraHeading`.
-    /// SF Symbol `"airplane"` points East/right (= 90° clockwise from North).
+    /// Screen-align the plane nose to geographic bearing `H` while the map is rotated by camera heading `C`.
+    /// - Geographic bearing `H`: clockwise from North (0° = N, 90° = E).
+    /// - `MKMapCamera.heading` `C`: rotates the map so geographic bearing `C` points straight UP on screen.
+    /// - Therefore bearing `H` is at clockwise angle `(H - C)` from screen-UP.
+    /// - SF Symbol `"airplane"` points straight RIGHT (+90° from screen-UP), so rotate by `(H - C) - 90`.
     func apply(heading planeHeading: CLLocationDirection, cameraHeading: CLLocationDirection) {
-        let screenDegrees = planeHeading - cameraHeading - 90
+        let screenDegrees = (planeHeading - cameraHeading) - 90
         transform = CGAffineTransform(rotationAngle: CGFloat(screenDegrees * .pi / 180))
     }
 }
@@ -575,20 +580,41 @@ struct FlightGlobeMapView: UIViewRepresentable {
         private var chasePitch: CGFloat?
         private var chaseTicketId: String?
         private var lastChaseProgress: Double = 0
-        /// Elevated blend for a few frames after leg jumps / scrub snaps.
+        /// Elevated blend for a few frames after scrub snaps / camera-token jumps.
         private var chaseCatchUpFrames: Int = 0
+        /// Softer multi-frame blend after switching to a new flight leg (avoids grey LOD tiles).
+        private var chaseLegTransitionFrames: Int = 0
 
         func noteReplayCameraJump() {
-            chaseCatchUpFrames = max(chaseCatchUpFrames, 18)
+            chaseCatchUpFrames = max(chaseCatchUpFrames, 16)
+            chaseLegTransitionFrames = max(chaseLegTransitionFrames, 16)
         }
 
         func applyInteractionMode(_ mode: FlightGlobeInteractionMode, on map: MKMapView) {
-            let interactive = mode == .interactive
-            map.isScrollEnabled = interactive
-            map.isZoomEnabled = interactive
-            map.isRotateEnabled = interactive
-            map.isPitchEnabled = interactive
-            map.isUserInteractionEnabled = interactive
+            switch mode {
+            case .interactive:
+                map.isScrollEnabled = true
+                map.isZoomEnabled = true
+                map.isRotateEnabled = true
+                map.isPitchEnabled = true
+                map.isUserInteractionEnabled = true
+            case .replay:
+                // MapKit clamps camera.heading to 0° when isRotateEnabled is false (and
+                // similarly clamps pitch when isPitchEnabled is false) — even for
+                // programmatic camera updates. Keep rotate/pitch/scroll/zoom ON and
+                // block user gestures via isUserInteractionEnabled instead.
+                map.isScrollEnabled = true
+                map.isZoomEnabled = true
+                map.isRotateEnabled = true
+                map.isPitchEnabled = true
+                map.isUserInteractionEnabled = false
+            case .preview:
+                map.isScrollEnabled = false
+                map.isZoomEnabled = false
+                map.isRotateEnabled = false
+                map.isPitchEnabled = false
+                map.isUserInteractionEnabled = false
+            }
         }
 
         func scheduleRenderFallback(on map: MKMapView) {
@@ -828,11 +854,14 @@ struct FlightGlobeMapView: UIViewRepresentable {
             let lookAheadT = min(snapshot.progress + FlightGlobeCamera.chaseLookAhead, 1)
             let lookAt = FlightGlobeCamera.interpolate(along: points, progress: lookAheadT).coordinate
 
-            // Leg change or scrub jump → catch up faster without fighting the controller.
+            // Leg change → soft multi-frame arc; scrub jump → responsive catch-up.
             let ticketChanged = chaseTicketId != key
             let progressJump = abs(snapshot.progress - lastChaseProgress) > 0.12
-            if ticketChanged || progressJump {
-                chaseCatchUpFrames = max(chaseCatchUpFrames, ticketChanged ? 18 : 10)
+            if ticketChanged {
+                chaseLegTransitionFrames = max(chaseLegTransitionFrames, 16)
+                chaseCatchUpFrames = max(chaseCatchUpFrames, 16)
+            } else if progressJump {
+                chaseCatchUpFrames = max(chaseCatchUpFrames, 10)
             }
             chaseTicketId = key
             lastChaseProgress = snapshot.progress
@@ -846,15 +875,16 @@ struct FlightGlobeMapView: UIViewRepresentable {
             )
             let smoothed = smoothChaseCamera(toward: target)
             map.camera = smoothed
+            // Always read the heading MapKit actually applied (may clamp at extreme altitudes).
+            let renderedHeading = map.camera.heading
 
-            let cameraHeading = smoothed.heading
             if let airplaneAnnotation {
                 UIView.performWithoutAnimation {
                     airplaneAnnotation.coordinate = pose.coordinate
                 }
                 airplaneAnnotation.heading = pose.heading
                 if let view = map.view(for: airplaneAnnotation) as? AirplaneAnnotationView {
-                    view.apply(heading: pose.heading, cameraHeading: cameraHeading)
+                    view.apply(heading: pose.heading, cameraHeading: renderedHeading)
                 }
             } else {
                 let plane = AirplaneAnnotation(coordinate: pose.coordinate, heading: pose.heading)
@@ -871,18 +901,38 @@ struct FlightGlobeMapView: UIViewRepresentable {
             chaseTicketId = nil
             lastChaseProgress = 0
             chaseCatchUpFrames = 0
+            chaseLegTransitionFrames = 0
         }
 
         /// Exponential damp of center / distance / heading / pitch toward the chase target.
         private func smoothChaseCamera(toward target: MKMapCamera) -> MKMapCamera {
+            let inLegTransition = chaseLegTransitionFrames > 0
+            if inLegTransition { chaseLegTransitionFrames -= 1 }
             let catchingUp = chaseCatchUpFrames > 0
             if catchingUp { chaseCatchUpFrames -= 1 }
 
-            // Higher alpha while catching up after leg jumps / scrub; gentle cruise otherwise.
-            let centerT = catchingUp ? 0.42 : 0.22
-            let distanceT = catchingUp ? 0.38 : 0.16
-            let headingT = catchingUp ? 0.36 : 0.18
-            let pitchT = catchingUp ? 0.40 : 0.20
+            // Leg jumps: moderate center blend (~12–18 frames) + altitude boost to stay
+            // in cached global LOD. Scrub: slightly snappier. Cruise: gentle follow.
+            let centerT: Double
+            let distanceT: Double
+            let headingT: Double
+            let pitchT: Double
+            if inLegTransition {
+                centerT = 0.24
+                distanceT = 0.20
+                headingT = 0.22
+                pitchT = 0.22
+            } else if catchingUp {
+                centerT = 0.32
+                distanceT = 0.28
+                headingT = 0.30
+                pitchT = 0.30
+            } else {
+                centerT = 0.22
+                distanceT = 0.16
+                headingT = 0.18
+                pitchT = 0.20
+            }
 
             let center: CLLocationCoordinate2D
             if let prior = chaseCenter {
@@ -891,12 +941,21 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 center = target.centerCoordinate
             }
 
-            let distance: CLLocationDistance
+            let blendedDistance: CLLocationDistance
             if let prior = chaseDistance {
-                distance = prior + (target.centerCoordinateDistance - prior) * distanceT
+                blendedDistance = prior + (target.centerCoordinateDistance - prior) * distanceT
             } else {
-                distance = target.centerCoordinateDistance
+                blendedDistance = target.centerCoordinateDistance
             }
+            // Store un-boosted distance so the next frame doesn't ratchet altitude upward.
+            let storedDistance = max(blendedDistance, FlightGlobeCamera.minimumReplayDistance)
+            // During leg arcs, briefly climb ~15% to stay in the cached global LOD tier.
+            let displayDistance = max(
+                inLegTransition
+                    ? storedDistance * FlightGlobeCamera.legTransitionAltitudeBoost
+                    : storedDistance,
+                FlightGlobeCamera.minimumReplayDistance
+            )
 
             let heading: CLLocationDirection
             if let prior = chaseHeading {
@@ -912,15 +971,14 @@ struct FlightGlobeMapView: UIViewRepresentable {
                 pitch = target.pitch
             }
 
-            let clampedDistance = max(distance, FlightGlobeCamera.minimumReplayDistance)
             chaseCenter = center
-            chaseDistance = clampedDistance
+            chaseDistance = storedDistance
             chaseHeading = heading
             chasePitch = pitch
 
             return MKMapCamera(
                 lookingAtCenter: center,
-                fromDistance: clampedDistance,
+                fromDistance: displayDistance,
                 pitch: pitch,
                 heading: heading
             )
