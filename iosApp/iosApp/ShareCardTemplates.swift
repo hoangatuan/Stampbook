@@ -41,17 +41,52 @@ struct ShareCardCanvas<Content: View>: View {
 struct ShareCardTemplateView: View {
     let kind: ShareCardTemplateKind
     let stats: FlightSummaryStats
+    var globeSnapshot: UIImage? = nil
 
     var body: some View {
         ShareCardCanvas {
             switch kind {
             case .darkGlobePoster:
-                DarkGlobePosterCard(stats: stats)
+                DarkGlobePosterCard(stats: stats, globeSnapshot: globeSnapshot)
             case .passportStampCollage:
-                PassportStampCollageCard(stats: stats)
+                PassportStampCollageCard(stats: stats, globeSnapshot: globeSnapshot)
             case .vintageBoardingPass:
-                VintageBoardingPassCard(stats: stats)
+                VintageBoardingPassCard(stats: stats, globeSnapshot: globeSnapshot)
             }
+        }
+    }
+}
+
+/// Fits a logical 360×640 card into the available carousel slot without clipping.
+struct ScaledShareCardPreview: View {
+    let kind: ShareCardTemplateKind
+    let stats: FlightSummaryStats
+    var globeSnapshot: UIImage? = nil
+
+    private let logicalWidth: CGFloat = InstagramStoriesSharer.cardLogicalSize.width
+    private let logicalHeight: CGFloat = InstagramStoriesSharer.cardLogicalSize.height
+
+    var body: some View {
+        GeometryReader { geo in
+            let scale = min(
+                (geo.size.width - 32) / logicalWidth,
+                (geo.size.height - 16) / logicalHeight,
+                1.0
+            )
+            let scaledWidth = logicalWidth * scale
+            let scaledHeight = logicalHeight * scale
+
+            ShareCardTemplateView(kind: kind, stats: stats, globeSnapshot: globeSnapshot)
+                .frame(width: logicalWidth, height: logicalHeight)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color(hex: "#C9A227").opacity(0.35), lineWidth: 1)
+                )
+                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                .scaleEffect(scale)
+                .frame(width: scaledWidth, height: scaledHeight)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         }
     }
 }
@@ -60,6 +95,7 @@ struct ShareCardTemplateView: View {
 
 private struct DarkGlobePosterCard: View {
     let stats: FlightSummaryStats
+    var globeSnapshot: UIImage? = nil
 
     private let spaceBlack = Color(hex: "#050814")
     private let brass = Color(hex: "#C9A227")
@@ -90,7 +126,7 @@ private struct DarkGlobePosterCard: View {
                     .foregroundStyle(brass)
                     .padding(.top, 28)
 
-                ShareCardGlobeGraphic(routes: stats.routes, style: .poster)
+                ShareCardGlobeGraphic(routes: stats.routes, style: .poster, globeSnapshot: globeSnapshot)
                     .frame(width: 250, height: 250)
                     .padding(.top, 18)
 
@@ -233,6 +269,7 @@ private struct StampbookPassportBadge: View {
 
 private struct PassportStampCollageCard: View {
     let stats: FlightSummaryStats
+    var globeSnapshot: UIImage? = nil
 
     private let leather = Color(hex: "#1A2B4C")
     private let cream = Color(hex: "#F5EFE4")
@@ -283,7 +320,7 @@ private struct PassportStampCollageCard: View {
                     .frame(maxHeight: .infinity)
 
                 HStack(spacing: 10) {
-                    ShareCardGlobeGraphic(routes: stats.routes, style: .thumbnail)
+                    ShareCardGlobeGraphic(routes: stats.routes, style: .thumbnail, globeSnapshot: globeSnapshot)
                         .frame(width: 54, height: 54)
                         .clipShape(Circle())
                         .overlay(Circle().stroke(brass.opacity(0.7), lineWidth: 1))
@@ -372,6 +409,7 @@ private struct GuillocheBackground: View {
 
 private struct VintageBoardingPassCard: View {
     let stats: FlightSummaryStats
+    var globeSnapshot: UIImage? = nil
 
     private let navy = Color(hex: "#1A2B4C")
     private let cream = Color(hex: "#F5EFE4")
@@ -396,7 +434,7 @@ private struct VintageBoardingPassCard: View {
                 }
                 .frame(height: 36)
 
-                ShareCardGlobeGraphic(routes: stats.routes, style: .badge)
+                ShareCardGlobeGraphic(routes: stats.routes, style: .badge, globeSnapshot: globeSnapshot)
                     .frame(width: 88, height: 88)
                     .clipShape(Circle())
                     .overlay(Circle().stroke(brass, lineWidth: 1.5))
@@ -603,7 +641,7 @@ enum BarcodeImage {
 
 // MARK: - Mini globe graphic (snapshot + Canvas fallback)
 
-enum ShareCardGlobeStyle {
+enum ShareCardGlobeStyle: CaseIterable {
     case poster
     case thumbnail
     case badge
@@ -612,14 +650,14 @@ enum ShareCardGlobeStyle {
 struct ShareCardGlobeGraphic: View {
     let routes: [FlightRoutePair]
     var style: ShareCardGlobeStyle = .poster
-
-    @State private var snapshot: UIImage?
+    /// Preloaded satellite imagery from the report view / export path. Never blank — Canvas fallback shows until ready.
+    var globeSnapshot: UIImage? = nil
 
     var body: some View {
         ZStack {
             VectorEarthFallback(routes: routes, style: style)
-            if let snapshot {
-                Image(uiImage: snapshot)
+            if let globeSnapshot {
+                Image(uiImage: globeSnapshot)
                     .resizable()
                     .scaledToFill()
                     .clipShape(Circle())
@@ -630,13 +668,6 @@ struct ShareCardGlobeGraphic: View {
             }
         }
         .clipShape(Circle())
-        .task(id: routesSignature) {
-            snapshot = await ShareCardGlobeSnapshotter.snapshot(routes: routes)
-        }
-    }
-
-    private var routesSignature: String {
-        routes.map { "\($0.originIata)-\($0.destinationIata)" }.joined(separator: "|")
     }
 }
 
@@ -765,10 +796,65 @@ private struct VectorEarthFallback: View {
 }
 
 enum ShareCardGlobeSnapshotter {
-    static func snapshot(routes: [FlightRoutePair]) async -> UIImage? {
+    /// Imagery cache keyed by route set. Public `cacheKey` also includes style for callers.
+    private static var cache: [String: UIImage] = [:]
+    private static var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private static let lock = NSLock()
+
+    static func cacheKey(routes: [FlightRoutePair], style: ShareCardGlobeStyle = .poster) -> String {
+        "\(routesKey(routes))#\(style)"
+    }
+
+    private static func routesKey(_ routes: [FlightRoutePair]) -> String {
+        routes
+            .map { "\($0.originIata)-\($0.destinationIata)-\($0.originLat)-\($0.destLon)" }
+            .joined(separator: "|")
+    }
+
+    /// Returns a cached satellite image if one was already produced for this route set.
+    static func cachedImage(for routes: [FlightRoutePair]) -> UIImage? {
+        lock.lock()
+        defer { lock.unlock() }
+        return cache[routesKey(routes)]
+    }
+
+    static func snapshot(
+        routes: [FlightRoutePair],
+        style: ShareCardGlobeStyle = .poster
+    ) async -> UIImage? {
+        // Imagery is style-independent; style is only part of the public cache key.
+        _ = style
+        let key = routesKey(routes)
+
+        lock.lock()
+        if let cached = cache[key] {
+            lock.unlock()
+            return cached
+        }
+        if let existing = inFlight[key] {
+            lock.unlock()
+            return await existing.value
+        }
+        let task = Task<UIImage?, Never> {
+            await renderSnapshot(routes: routes)
+        }
+        inFlight[key] = task
+        lock.unlock()
+
+        let image = await task.value
+        lock.lock()
+        inFlight[key] = nil
+        if let image {
+            cache[key] = image
+        }
+        lock.unlock()
+        return image
+    }
+
+    private static func renderSnapshot(routes: [FlightRoutePair]) async -> UIImage? {
         await withCheckedContinuation { continuation in
             let options = MKMapSnapshotter.Options()
-            options.mapConfiguration = MKImageryMapConfiguration()
+            options.preferredConfiguration = MKImageryMapConfiguration()
             options.size = CGSize(width: 512, height: 512)
             options.scale = 2
 
@@ -801,3 +887,4 @@ enum ShareCardGlobeSnapshotter {
         }
     }
 }
+

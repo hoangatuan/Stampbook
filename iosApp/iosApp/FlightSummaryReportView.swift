@@ -16,6 +16,8 @@ struct FlightSummaryReportView: View {
     @State private var statusMessage: String?
     @State private var sharePayload: SharePayload?
     @State private var isExporting = false
+    /// Shared MapKit satellite globe for on-screen cards and ImageRenderer export.
+    @State private var globeSnapshot: UIImage?
 
     private let cream = Color(hex: "#F5EFE4")
     private let ink = Color(hex: "#1F2A44")
@@ -36,6 +38,10 @@ struct FlightSummaryReportView: View {
         )
     }
 
+    private var routesSignature: String {
+        ShareCardGlobeSnapshotter.cacheKey(routes: routes, style: .poster)
+    }
+
     var body: some View {
         ZStack {
             spaceBlack.ignoresSafeArea()
@@ -45,21 +51,22 @@ struct FlightSummaryReportView: View {
                 templatePills
                     .padding(.top, 8)
 
-                TabView(selection: $selectedTemplate) {
-                    ForEach(ShareCardTemplateKind.allCases) { kind in
-                        ShareCardTemplateView(kind: kind, stats: stats)
-                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .stroke(brass.opacity(0.35), lineWidth: 1)
+                VStack(spacing: 10) {
+                    TabView(selection: $selectedTemplate) {
+                        ForEach(ShareCardTemplateKind.allCases) { kind in
+                            ScaledShareCardPreview(
+                                kind: kind,
+                                stats: stats,
+                                globeSnapshot: globeSnapshot
                             )
-                            .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
-                            .padding(.horizontal, 28)
-                            .padding(.vertical, 12)
                             .tag(kind)
+                        }
                     }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    pageIndicatorDots
                 }
-                .tabViewStyle(.page(indexDisplayMode: .always))
                 .frame(maxHeight: .infinity)
 
                 actionButtons
@@ -77,6 +84,9 @@ struct FlightSummaryReportView: View {
                     Color.clear.frame(height: 18)
                 }
             }
+        }
+        .task(id: routesSignature) {
+            await loadGlobeSnapshot()
         }
         .sheet(item: $sharePayload) { payload in
             SystemShareSheet(items: [payload.image]) {
@@ -134,6 +144,24 @@ struct FlightSummaryReportView: View {
             }
         }
         .padding(.horizontal, 16)
+    }
+
+    private var pageIndicatorDots: some View {
+        HStack(spacing: 8) {
+            ForEach(ShareCardTemplateKind.allCases) { kind in
+                Circle()
+                    .fill(kind == selectedTemplate ? brightGold : Color.white.opacity(0.28))
+                    .frame(width: kind == selectedTemplate ? 8 : 6, height: kind == selectedTemplate ? 8 : 6)
+                    .animation(.easeInOut(duration: 0.2), value: selectedTemplate)
+                    .onTapGesture {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            selectedTemplate = kind
+                        }
+                    }
+                    .accessibilityLabel(kind.displayName)
+            }
+        }
+        .padding(.bottom, 2)
     }
 
     private var actionButtons: some View {
@@ -196,12 +224,41 @@ struct FlightSummaryReportView: View {
         .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
     }
 
+    // MARK: - Globe snapshot
+
+    @MainActor
+    private func loadGlobeSnapshot() async {
+        if let cached = ShareCardGlobeSnapshotter.cachedImage(for: routes) {
+            globeSnapshot = cached
+        }
+        let image = await ShareCardGlobeSnapshotter.snapshot(routes: routes, style: .poster)
+        globeSnapshot = image
+    }
+
+    /// Ensures the satellite globe is ready before ImageRenderer export.
+    @MainActor
+    private func ensureGlobeSnapshot() async -> UIImage? {
+        if let globeSnapshot { return globeSnapshot }
+        if let cached = ShareCardGlobeSnapshotter.cachedImage(for: routes) {
+            globeSnapshot = cached
+            return cached
+        }
+        let image = await ShareCardGlobeSnapshotter.snapshot(routes: routes, style: .poster)
+        globeSnapshot = image
+        return image
+    }
+
     // MARK: - Export actions
 
     @MainActor
-    private func renderedCard() -> (image: UIImage, pngData: Data)? {
-        let card = ShareCardTemplateView(kind: selectedTemplate, stats: stats)
-            .environmentObject(store)
+    private func renderedCard() async -> (image: UIImage, pngData: Data)? {
+        let snapshot = await ensureGlobeSnapshot()
+        let card = ShareCardTemplateView(
+            kind: selectedTemplate,
+            stats: stats,
+            globeSnapshot: snapshot
+        )
+        .environmentObject(store)
         return InstagramStoriesSharer.renderPNG(of: card)
     }
 
@@ -209,7 +266,7 @@ struct FlightSummaryReportView: View {
     private func shareToInstagram() async {
         isExporting = true
         defer { isExporting = false }
-        guard let rendered = renderedCard() else {
+        guard let rendered = await renderedCard() else {
             flashStatus("Couldn’t render card")
             return
         }
@@ -227,7 +284,7 @@ struct FlightSummaryReportView: View {
     private func saveImage() async {
         isExporting = true
         defer { isExporting = false }
-        guard let rendered = renderedCard() else {
+        guard let rendered = await renderedCard() else {
             flashStatus("Couldn’t render card")
             return
         }
@@ -239,7 +296,7 @@ struct FlightSummaryReportView: View {
     private func shareMore() async {
         isExporting = true
         defer { isExporting = false }
-        guard let rendered = renderedCard() else {
+        guard let rendered = await renderedCard() else {
             flashStatus("Couldn’t render card")
             return
         }
