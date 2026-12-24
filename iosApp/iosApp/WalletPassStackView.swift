@@ -55,7 +55,7 @@ private struct WalletPassCard: View {
     private var textOnHeader: Color { Color(hex: livery.textHex) }
 
     private var badgeForeground: Color {
-        switch onEnum(of: status) {
+        switch status {
         case .stamped: return Color(hex: "#3D6B4F")
         case .pending: return Color(hex: "#8B6914")
         case .domestic: return Color(hex: "#6B7280")
@@ -63,7 +63,7 @@ private struct WalletPassCard: View {
     }
 
     private var badgeBackground: Color {
-        switch onEnum(of: status) {
+        switch status {
         case .stamped: return Color(hex: "#E7F2E8")
         case .pending: return Color(hex: "#F5E6C8")
         case .domestic: return Color(hex: "#ECE8E0")
@@ -137,7 +137,7 @@ private struct WalletPassCard: View {
 
     @ViewBuilder
     private var statusBadge: some View {
-        switch onEnum(of: status) {
+        switch status {
         case .pending:
             Button {
                 onTapToStamp()
@@ -150,7 +150,7 @@ private struct WalletPassCard: View {
                     .background(Color(hex: "#E4C56A").clipShape(Capsule()))
             }
             .buttonStyle(.plain)
-        default:
+        case .stamped, .domestic:
             Text(badge)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(badgeForeground)
@@ -204,7 +204,7 @@ private struct WalletPassCard: View {
 
     @ViewBuilder
     private var stampActions: some View {
-        switch onEnum(of: status) {
+        switch status {
         case .pending:
             Button {
                 onTapToStamp()
