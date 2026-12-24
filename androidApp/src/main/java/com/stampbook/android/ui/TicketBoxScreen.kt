@@ -123,8 +123,7 @@ fun TicketBoxScreen(
                 tickets = visibleTickets,
                 selectedTicketId = selectedTicketId,
                 stampBadge = { ticket ->
-                    val page = sdk.stampedPageForTicket(ticket.id, stamps)
-                    sdk.stampedBadgeLabel(page)
+                    sdk.ticketBadgeLabel(ticket, stamps)
                 },
                 distanceLabel = { ticket ->
                     val km = sdk.flightDistanceKm(ticket.originIata, ticket.destinationIata)

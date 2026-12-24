@@ -8,7 +8,8 @@ struct PassportView: View {
     private var isStampPlacementMode: Binding<Bool> {
         Binding(
             get: { store.pendingStampPlacement != nil },
-            set: { if !$0 { store.cancelStampPlacement() } }
+            // Successful place and UI teardown only dismiss; Cancel calls cancelStampPlacement().
+            set: { if !$0 { store.dismissStampPlacement() } }
         )
     }
 
@@ -40,6 +41,7 @@ struct PassportView: View {
                     confirmationRoute: store.pendingStampPlacement.map {
                         "\($0.originIata) → \($0.destinationIata)"
                     },
+                    isRestamp: store.pendingStampPlacement?.isRestamp ?? false,
                     onStampPlaced: { pageNumber, posX, posY in
                         guard let pending = store.pendingStampPlacement else { return }
                         Task {
@@ -50,6 +52,9 @@ struct PassportView: View {
                                 posY: posY
                             )
                         }
+                    },
+                    onRestampStamp: { stamp in
+                        Task { await store.beginRestamp(stamp: stamp) }
                     }
                 )
             }

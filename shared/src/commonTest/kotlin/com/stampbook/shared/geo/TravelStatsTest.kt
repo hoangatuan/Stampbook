@@ -9,6 +9,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+// TicketStampStatus lives in this package.
+
 class TravelStatsTest {
     @Test
     fun yearFilterAggregatesFlightsKmAirlinesAndRoutes() {
@@ -44,12 +46,23 @@ class TravelStatsTest {
         )
         assertEquals(4, TravelStats.stampedPageForTicket("1", stamps))
         assertEquals("Page 04 · Stamped", TravelStats.stampedBadgeLabel(4))
-        assertEquals("Not stamped", TravelStats.stampedBadgeLabel(null))
+        assertEquals("Pending", TravelStats.stampedBadgeLabel(null))
         assertNull(TravelStats.stampedPageForTicket("missing", stamps))
 
-        val info = TravelStats.ticketTravelInfo(ticket("1", "SQ", "SIN", "LHR", "2026-01-01"), stamps)
+        val stampedTicket = ticket("1", "SQ", "SIN", "LHR", "2026-01-01")
+        val info = TravelStats.ticketTravelInfo(stampedTicket, stamps)
         assertTrue(info.distanceKm in 10800..10950)
         assertEquals(4, info.stampedPage)
+        assertEquals(TicketStampStatus.STAMPED, TravelStats.ticketStampStatus(stampedTicket, stamps))
+        assertEquals("Page 04 · Stamped", TravelStats.ticketBadgeLabel(stampedTicket, stamps))
+
+        val domestic = ticket("d", "JL", "NRT", "KIX", "2026-02-01")
+        assertEquals(TicketStampStatus.DOMESTIC, TravelStats.ticketStampStatus(domestic, emptyList()))
+        assertEquals("Domestic", TravelStats.ticketBadgeLabel(domestic, emptyList()))
+
+        val pending = ticket("p", "SQ", "SIN", "NRT", "2026-03-01")
+        assertEquals(TicketStampStatus.PENDING, TravelStats.ticketStampStatus(pending, emptyList()))
+        assertEquals("Tap to Stamp", TravelStats.ticketBadgeLabel(pending, emptyList()))
     }
 
     @Test

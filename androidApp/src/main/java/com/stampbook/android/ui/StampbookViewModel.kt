@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.stampbook.shared.StampbookSdk
 import com.stampbook.shared.domain.ImportOutcome
+import com.stampbook.shared.geo.TicketStampStatus
 import com.stampbook.shared.model.Airport
 import com.stampbook.shared.model.Airline
 import com.stampbook.shared.model.FlightTicket
@@ -22,11 +23,13 @@ import kotlinx.coroutines.launch
 /** V3: Pending stamp placement after Create Flight → Save & Stamp. */
 data class PendingStampPlacement(
     val stampId: String,
+    val ticketId: String,
     val countryCode: String,
     val countryName: String,
     val pageNumber: Int,
     val originIata: String,
     val destinationIata: String,
+    val isRestamp: Boolean = false,
 )
 
 class StampbookViewModel(
@@ -80,6 +83,12 @@ class StampbookViewModel(
         _message.value = null
     }
 
+    fun ticketStampStatus(ticket: FlightTicket): TicketStampStatus =
+        sdk.ticketStampStatus(ticket, stamps.value)
+
+    fun ticketBadgeLabel(ticket: FlightTicket): String =
+        sdk.ticketBadgeLabel(ticket, stamps.value)
+
     // === Create Flight & Stamp Placement ===
 
     fun searchAirports(query: String): List<Airport> = sdk.searchAirports(query)
@@ -120,14 +129,17 @@ class StampbookViewModel(
             when (val outcome = sdk.importManual(input)) {
                 is ImportOutcome.Collected -> {
                     val stamp = outcome.stamps.firstOrNull()
-                    if (stamp != null) {
+                    val ticket = outcome.tickets.firstOrNull()
+                    if (stamp != null && ticket != null) {
                         _pendingStampPlacement.value = PendingStampPlacement(
                             stampId = stamp.id,
+                            ticketId = ticket.id,
                             countryCode = stamp.countryCode,
                             countryName = stamp.countryName,
                             pageNumber = stamp.pageNumber,
                             originIata = originIata,
                             destinationIata = destinationIata,
+                            isRestamp = false,
                         )
                     }
                     onComplete(true)
@@ -144,11 +156,49 @@ class StampbookViewModel(
         }
     }
 
+    fun beginStampPlacement(ticket: FlightTicket) {
+        viewModelScope.launch {
+            val stamp = sdk.mintStampForTicket(ticket.id) ?: run {
+                _message.value = "This flight cannot be stamped."
+                return@launch
+            }
+            _pendingStampPlacement.value = PendingStampPlacement(
+                stampId = stamp.id,
+                ticketId = ticket.id,
+                countryCode = stamp.countryCode,
+                countryName = stamp.countryName,
+                pageNumber = stamp.pageNumber,
+                originIata = ticket.originIata,
+                destinationIata = ticket.destinationIata,
+                isRestamp = false,
+            )
+        }
+    }
+
+    fun beginRestamp(ticket: FlightTicket) {
+        val stamp = stamps.value.firstOrNull { it.ticketId == ticket.id }
+        if (stamp == null) {
+            beginStampPlacement(ticket)
+            return
+        }
+        _pendingStampPlacement.value = PendingStampPlacement(
+            stampId = stamp.id,
+            ticketId = ticket.id,
+            countryCode = stamp.countryCode,
+            countryName = stamp.countryName,
+            pageNumber = stamp.pageNumber,
+            originIata = ticket.originIata,
+            destinationIata = ticket.destinationIata,
+            isRestamp = true,
+        )
+    }
+
     /** V3 Free-Place: place stamp on the currently visible visa page. */
     fun placeStamp(stampId: String, pageNumber: Int, posX: Double, posY: Double) {
+        // Dismiss first so UI teardown cannot treat a successful place as Cancel.
+        _pendingStampPlacement.value = null
         viewModelScope.launch {
             sdk.placeStampOnPage(stampId, pageNumber, posX, posY)
-            _pendingStampPlacement.value = null
         }
     }
 
@@ -169,7 +219,12 @@ class StampbookViewModel(
 
     /** Cancel pending stamp placement without placing. */
     fun cancelStampPlacement() {
+        val pending = _pendingStampPlacement.value
         _pendingStampPlacement.value = null
+        if (pending == null || pending.isRestamp) return
+        viewModelScope.launch {
+            sdk.deleteUnconfirmedStamp(pending.stampId)
+        }
     }
 
     private fun describe(outcome: ImportOutcome): String = when (outcome) {

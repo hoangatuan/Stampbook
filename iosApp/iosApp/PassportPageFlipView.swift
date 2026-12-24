@@ -18,20 +18,26 @@ struct PassportPageFlipView: View {
     var pendingStampId: String?
     var targetPage: Int
     var confirmationRoute: String?
+    var isRestamp: Bool
     var onStampPlaced: ((Int, Double, Double) -> Void)?
+    var onRestampStamp: ((PassportStamp) -> Void)?
 
     init(isStampPlacementMode: Binding<Bool> = .constant(false),
          stampCountryCode: Binding<String?> = .constant(nil),
          pendingStampId: String? = nil,
          targetPage: Int = 1,
          confirmationRoute: String? = nil,
-         onStampPlaced: ((Int, Double, Double) -> Void)? = nil) {
+         isRestamp: Bool = false,
+         onStampPlaced: ((Int, Double, Double) -> Void)? = nil,
+         onRestampStamp: ((PassportStamp) -> Void)? = nil) {
         self._isStampPlacementMode = isStampPlacementMode
         self._stampCountryCode = stampCountryCode
         self.pendingStampId = pendingStampId
         self.targetPage = targetPage
         self.confirmationRoute = confirmationRoute
+        self.isRestamp = isRestamp
         self.onStampPlaced = onStampPlaced
+        self.onRestampStamp = onRestampStamp
     }
 
     /// Max visa page index (1...N), including blank pages the user created
@@ -94,8 +100,8 @@ struct PassportPageFlipView: View {
                     Button(action: {
                         awaitingTap = true
                         showLandingStamp = false
-                        isStampPlacementMode = false
                         stampCountryCode = nil
+                        store.cancelStampPlacement()
                     }) {
                         Text("Cancel")
                             .font(.subheadline.weight(.semibold))
@@ -107,7 +113,9 @@ struct PassportPageFlipView: View {
 
                 // Single green confirmation pill (no dark banner)
                 if let route = confirmationRoute {
-                    Text("Boarding pass added to Tickets · \(route)")
+                    Text(isRestamp
+                          ? "Re-stamp · \(route) · tap a new spot"
+                          : "Boarding pass added to Tickets · \(route)")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
@@ -510,6 +518,10 @@ struct PassportPageFlipView: View {
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                         ForEach(gridStamps, id: \.id) { stamp in
                             IllustratedStampBadge(stamp: stamp)
+                                .onTapGesture {
+                                    guard !isStampPlacementMode else { return }
+                                    onRestampStamp?(stamp)
+                                }
                         }
                     }
                     .padding(.horizontal, 12)
@@ -526,6 +538,10 @@ struct PassportPageFlipView: View {
                         x: stamp.posX * width,
                         y: stamp.posY * height
                     )
+                    .onTapGesture {
+                        guard !isStampPlacementMode else { return }
+                        onRestampStamp?(stamp)
+                    }
             }
         }
     }

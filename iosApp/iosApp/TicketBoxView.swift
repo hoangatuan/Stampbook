@@ -69,6 +69,7 @@ struct TicketBoxView: View {
                                 tickets: visibleTickets,
                                 selectedTicketId: selectedTicketId,
                                 stampBadge: { store.stampedBadgeLabel(for: $0) },
+                                stampStatus: { store.ticketStampStatus(for: $0) },
                                 distanceLabel: {
                                     let km = store.flightDistanceKm(origin: $0.originIata, destination: $0.destinationIata)
                                     return "\(store.formatKm(km)) km"
@@ -84,6 +85,12 @@ struct TicketBoxView: View {
                                     withTransaction(transaction) {
                                         selectedTicketId = selectedTicketId == ticket.id ? nil : ticket.id
                                     }
+                                },
+                                onTapToStamp: { ticket in
+                                    Task { await store.beginStampPlacement(for: ticket) }
+                                },
+                                onRestamp: { ticket in
+                                    Task { await store.beginRestamp(for: ticket) }
                                 }
                             )
                         }

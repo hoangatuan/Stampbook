@@ -4,11 +4,14 @@ import Shared
 /// V3 stamp placement: destination country and stamp ID waiting for user tap.
 struct PendingStampPlacement: Equatable {
     let stampId: String
+    let ticketId: String
     let countryCode: String
     let countryName: String
     let pageNumber: Int
     let originIata: String
     let destinationIata: String
+    /// When true, Cancel must leave the existing stamp untouched.
+    let isRestamp: Bool
 }
 
 /// Bridges the shared Kotlin SDK into SwiftUI.
@@ -107,8 +110,20 @@ final class StampbookStore: ObservableObject {
         sdk.ticketTravelInfo(ticket: ticket, stamps: stamps)
     }
 
+    func ticketStampStatus(for ticket: FlightTicket) -> TicketStampStatus {
+        sdk.ticketStampStatus(ticket: ticket, stamps: stamps)
+    }
+
     func stampedBadgeLabel(for ticket: FlightTicket) -> String {
-        sdk.stampedBadgeLabel(page: sdk.stampedPageForTicket(ticketId: ticket.id, stamps: stamps))
+        sdk.ticketBadgeLabel(ticket: ticket, stamps: stamps)
+    }
+
+    func stamp(for ticket: FlightTicket) -> PassportStamp? {
+        stamps.first { $0.ticketId == ticket.id }
+    }
+
+    func isDomesticFlight(origin: String, destination: String) -> Bool {
+        sdk.isDomesticFlight(originIata: origin, destinationIata: destination)
     }
 
     func flightDistanceKm(origin: String, destination: String) -> Int {
@@ -150,7 +165,7 @@ final class StampbookStore: ObservableObject {
     }
 
     /// Creates a flight from manual input and returns the outcome.
-    /// On success, also sets up pendingStampPlacement for free-place mode.
+    /// International flights open stamp placement; domestic flights only save the ticket.
     func createFlight(
         originIata: String,
         destinationIata: String,
@@ -177,15 +192,16 @@ final class StampbookStore: ObservableObject {
             let outcome = try await sdk.importManual(input: input)
             switch onEnum(of: outcome) {
             case .collected(let collected):
-                // Set up pending stamp placement for the destination
-                if let stamp = collected.stamps.first {
+                if let stamp = collected.stamps.first, let ticket = collected.tickets.first {
                     pendingStampPlacement = PendingStampPlacement(
                         stampId: stamp.id,
+                        ticketId: ticket.id,
                         countryCode: stamp.countryCode,
                         countryName: stamp.countryName,
                         pageNumber: Self.swiftInt(stamp.pageNumber),
                         originIata: originIata,
-                        destinationIata: destinationIata
+                        destinationIata: destinationIata,
+                        isRestamp: false
                     )
                 }
                 return true
@@ -202,8 +218,70 @@ final class StampbookStore: ObservableObject {
         }
     }
 
+    /// Start placement for a pending international ticket (no stamp yet).
+    func beginStampPlacement(for ticket: FlightTicket) async {
+        do {
+            let stamp = try await sdk.mintStampForTicket(ticketId: ticket.id)
+            guard let stamp else {
+                message = "This flight cannot be stamped."
+                return
+            }
+            pendingStampPlacement = PendingStampPlacement(
+                stampId: stamp.id,
+                ticketId: ticket.id,
+                countryCode: stamp.countryCode,
+                countryName: stamp.countryName,
+                pageNumber: Self.swiftInt(stamp.pageNumber),
+                originIata: ticket.originIata,
+                destinationIata: ticket.destinationIata,
+                isRestamp: false
+            )
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    /// Re-stamp an already-stamped international flight without duplicating the stamp.
+    func beginRestamp(for ticket: FlightTicket) async {
+        guard let stamp = stamp(for: ticket) else {
+            await beginStampPlacement(for: ticket)
+            return
+        }
+        pendingStampPlacement = PendingStampPlacement(
+            stampId: stamp.id,
+            ticketId: ticket.id,
+            countryCode: stamp.countryCode,
+            countryName: stamp.countryName,
+            pageNumber: Self.swiftInt(stamp.pageNumber),
+            originIata: ticket.originIata,
+            destinationIata: ticket.destinationIata,
+            isRestamp: true
+        )
+    }
+
+    func beginRestamp(stamp: PassportStamp) async {
+        let ticket = stampsTicket(for: stamp) ?? tickets.first { $0.id == stamp.ticketId }
+        pendingStampPlacement = PendingStampPlacement(
+            stampId: stamp.id,
+            ticketId: stamp.ticketId ?? ticket?.id ?? "",
+            countryCode: stamp.countryCode,
+            countryName: stamp.countryName,
+            pageNumber: Self.swiftInt(stamp.pageNumber),
+            originIata: ticket?.originIata ?? "•••",
+            destinationIata: stamp.airportIata,
+            isRestamp: true
+        )
+    }
+
+    private func stampsTicket(for stamp: PassportStamp) -> FlightTicket? {
+        guard let ticketId = stamp.ticketId else { return nil }
+        return tickets.first { $0.id == ticketId }
+    }
+
     /// V3 Free-Place: place stamp on the visible visa page at (posX, posY).
     func placeStamp(stampId: String, pageNumber: Int, posX: Double, posY: Double) async {
+        // Dismiss first so the placement-mode binding teardown cannot treat this as Cancel.
+        dismissStampPlacement()
         do {
             try await sdk.placeStampOnPage(
                 stampId: stampId,
@@ -211,7 +289,6 @@ final class StampbookStore: ObservableObject {
                 posX: posX,
                 posY: posY
             )
-            pendingStampPlacement = nil
         } catch {
             message = error.localizedDescription
         }
@@ -244,9 +321,21 @@ final class StampbookStore: ObservableObject {
         Int(truncating: NSNumber(value: value.intValue))
     }
 
-    /// Cancel pending stamp placement without placing.
-    func cancelStampPlacement() {
+    /// Clear placement UI without deleting (used after a successful place).
+    func dismissStampPlacement() {
         pendingStampPlacement = nil
+    }
+
+    /// Cancel pending stamp placement.
+    /// New stamps are deleted so Cancel never leaves a phantom stamp.
+    /// Re-stamp cancel keeps the existing stamp at its previous position.
+    func cancelStampPlacement() {
+        guard let pending = pendingStampPlacement else { return }
+        pendingStampPlacement = nil
+        guard !pending.isRestamp else { return }
+        Task {
+            try? await sdk.deleteUnconfirmedStamp(stampId: pending.stampId)
+        }
     }
 
     func importSample(_ id: String) async {

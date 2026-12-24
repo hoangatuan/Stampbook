@@ -85,7 +85,10 @@ private fun WalletPassCard(
 ) {
     val primary = parseHexColor(livery.primaryHex)
     val textOnHeader = parseHexColor(livery.textHex)
-    val stamped = !badge.contains("Not stamped", ignoreCase = true)
+    val stamped = badge.contains("Stamped", ignoreCase = true)
+    val pending = badge.contains("Tap to Stamp", ignoreCase = true) ||
+        badge.equals("Pending", ignoreCase = true)
+    val domestic = badge.equals("Domestic", ignoreCase = true)
     val shape = RoundedCornerShape(16.dp)
 
     Column(
@@ -146,12 +149,24 @@ private fun WalletPassCard(
             )
             Text(
                 text = badge,
-                color = if (stamped) Color(0xFF3D6B4F) else Color(0xFF8A8274),
+                color = when {
+                    stamped -> Color(0xFF3D6B4F)
+                    pending -> Color(0xFF5C4A12)
+                    domestic -> Color(0xFF6B7280)
+                    else -> Color(0xFF8A8274)
+                },
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (stamped) Color(0xFFE7F2E8) else Color(0xFFF0EBE0))
+                    .background(
+                        when {
+                            stamped -> Color(0xFFE7F2E8)
+                            pending -> Color(0xFFE4C56A)
+                            domestic -> Color(0xFFECE8E0)
+                            else -> Color(0xFFF0EBE0)
+                        },
+                    )
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             )
         }
