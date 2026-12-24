@@ -9,9 +9,12 @@ struct RouteMapView: View {
     let kpiLabel: String
     let replayTitle: String
     let canReplay: Bool
+    var reportTitle: String = "Report"
+    var canReport: Bool = false
     let onClearSelection: () -> Void
     let onExpand: () -> Void
     let onReplay: () -> Void
+    var onReport: (() -> Void)? = nil
 
     @State private var cameraToken = 0
 
@@ -42,8 +45,9 @@ struct RouteMapView: View {
                 }
 
                 VStack {
-                    HStack(alignment: .top) {
+                    HStack(alignment: .top, spacing: 8) {
                         replayButton
+                        reportButton
                         Spacer()
                         expandButton
                     }
@@ -99,6 +103,30 @@ struct RouteMapView: View {
         .disabled(!canReplay)
         .opacity(canReplay ? 1 : 0)
         .accessibilityLabel(replayTitle)
+    }
+
+    @ViewBuilder
+    private var reportButton: some View {
+        if let onReport, canReport {
+            Button(action: onReport) {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(reportTitle)
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Color.black.opacity(0.42), in: Capsule())
+                .overlay(
+                    Capsule()
+                        .stroke(brass.opacity(0.65), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(reportTitle)
+        }
     }
 
     private var expandButton: some View {

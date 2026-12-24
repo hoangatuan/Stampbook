@@ -7,6 +7,7 @@ struct TicketBoxView: View {
     @State private var selectedTicketId: String?
     @State private var showExpandedMap = false
     @State private var showReplay = false
+    @State private var showFlightReport = false
 
     private var yearOptions: [String] {
         ["All"] + store.availableFlightYears().map(String.init)
@@ -32,6 +33,29 @@ struct TicketBoxView: View {
         !visibleTickets.isEmpty
     }
 
+    private var canReport: Bool {
+        !visibleTickets.isEmpty
+    }
+
+    private var reportTitle: String {
+        "Report"
+    }
+
+    /// Stamps relevant to the current year filter (ticket-linked or destination match).
+    private var stampsForYear: [PassportStamp] {
+        let ticketIds = Set(visibleTickets.map(\.id))
+        let destinations = Set(
+            visibleTickets.map {
+                $0.destinationIata.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            }
+        )
+        let filtered = store.stamps.filter { stamp in
+            if let ticketId = stamp.ticketId, ticketIds.contains(ticketId) { return true }
+            return destinations.contains(stamp.airportIata.uppercased())
+        }
+        return filtered.isEmpty && yearFilter == "All" ? store.stamps : filtered
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -53,6 +77,8 @@ struct TicketBoxView: View {
                                 kpiLabel: store.kpiStripLabel(for: stats),
                                 replayTitle: replayTitle,
                                 canReplay: canReplay,
+                                reportTitle: reportTitle,
+                                canReport: canReport,
                                 onClearSelection: {
                                     var transaction = Transaction()
                                     transaction.disablesAnimations = true
@@ -61,7 +87,8 @@ struct TicketBoxView: View {
                                     }
                                 },
                                 onExpand: { showExpandedMap = true },
-                                onReplay: { showReplay = true }
+                                onReplay: { showReplay = true },
+                                onReport: { showFlightReport = true }
                             )
                             .padding(.horizontal, 4)
 
@@ -129,6 +156,16 @@ struct TicketBoxView: View {
                     },
                     onClose: { showReplay = false }
                 )
+            }
+            .fullScreenCover(isPresented: $showFlightReport) {
+                FlightSummaryReportView(
+                    yearFilter: yearFilter,
+                    tickets: visibleTickets,
+                    stamps: stampsForYear,
+                    routes: Array(stats.routes),
+                    onClose: { showFlightReport = false }
+                )
+                .environmentObject(store)
             }
             .onChange(of: yearFilter) { _, _ in
                 selectedTicketId = nil
