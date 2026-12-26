@@ -33,6 +33,22 @@ struct TicketBoxView: View {
         !visibleTickets.isEmpty
     }
 
+    /// Distinct ISO country codes touched by the filtered tickets (origin + destination).
+    private func uniqueCountryCount(for tickets: [FlightTicket]) -> Int {
+        var codes = Set<String>()
+        for ticket in tickets {
+            if let origin = store.sdk.airport(iata: ticket.originIata)?.countryCode.uppercased(),
+               origin.count == 2, origin != "XX" {
+                codes.insert(origin)
+            }
+            if let dest = store.sdk.airport(iata: ticket.destinationIata)?.countryCode.uppercased(),
+               dest.count == 2, dest != "XX" {
+                codes.insert(dest)
+            }
+        }
+        return codes.count
+    }
+
     private var canReport: Bool {
         !visibleTickets.isEmpty
     }
@@ -135,6 +151,7 @@ struct TicketBoxView: View {
                     tickets: visibleTickets,
                     routes: Array(stats.routes),
                     yearLabel: yearFilter == "All" ? "All" : yearFilter,
+                    countryCount: uniqueCountryCount(for: visibleTickets),
                     formatKm: { store.formatKm($0) },
                     distanceKm: {
                         store.flightDistanceKm(origin: $0.originIata, destination: $0.destinationIata)
