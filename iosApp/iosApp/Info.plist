@@ -25,7 +25,11 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Stampbook uses the camera to scan boarding-pass barcodes.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Stampbook saves your Yearly Flight Replay video to Photos so you can share it.</string>
+	<string>Save your Stampbook flight report cards and replay videos to Photos.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>instagram-stories</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

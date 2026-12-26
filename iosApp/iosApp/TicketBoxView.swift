@@ -7,6 +7,7 @@ struct TicketBoxView: View {
     @State private var selectedTicketId: String?
     @State private var showExpandedMap = false
     @State private var showReplay = false
+    @State private var showFlightReport = false
 
     private var yearOptions: [String] {
         ["All"] + store.availableFlightYears().map(String.init)
@@ -48,6 +49,14 @@ struct TicketBoxView: View {
         return codes.count
     }
 
+    private var canReport: Bool {
+        !visibleTickets.isEmpty
+    }
+
+    private var reportTitle: String {
+        "Report"
+    }
+
     var body: some View {
         NavigationStack {
             Group {
@@ -69,6 +78,8 @@ struct TicketBoxView: View {
                                 kpiLabel: store.kpiStripLabel(for: stats),
                                 replayTitle: replayTitle,
                                 canReplay: canReplay,
+                                reportTitle: reportTitle,
+                                canReport: canReport,
                                 onClearSelection: {
                                     var transaction = Transaction()
                                     transaction.disablesAnimations = true
@@ -77,7 +88,8 @@ struct TicketBoxView: View {
                                     }
                                 },
                                 onExpand: { showExpandedMap = true },
-                                onReplay: { showReplay = true }
+                                onReplay: { showReplay = true },
+                                onReport: { showFlightReport = true }
                             )
                             .padding(.horizontal, 4)
 
@@ -146,6 +158,15 @@ struct TicketBoxView: View {
                     },
                     onClose: { showReplay = false }
                 )
+            }
+            .fullScreenCover(isPresented: $showFlightReport) {
+                FlightSummaryReportView(
+                    allTickets: store.tickets,
+                    initialYearFilter: yearFilter == "All" ? nil : yearFilter,
+                    allStamps: store.stamps,
+                    onClose: { showFlightReport = false }
+                )
+                .environmentObject(store)
             }
             .onChange(of: yearFilter) { _, _ in
                 selectedTicketId = nil
